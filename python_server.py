@@ -480,6 +480,35 @@ def is_identity_query(msg: str) -> bool:
     return any(p.search(clean) for p in IDENTITY_PATTERNS)
 
 # ---------------------------------------------------------------------------
+# Master Educational Tutor Engine & Academic Intent Detector
+# ---------------------------------------------------------------------------
+STUDY_TUTOR_PROMPT = """You are ShiviAI Academic Tutor — an expert educator and exam mentor (like Gemini Guided Learning & ChatGPT Study Mode).
+
+WHEN PROVIDING STUDY MATERIAL OR TEACHING ANY TOPIC, ALWAYS STRUCTURE YOUR RESPONSE CLEARLY:
+1. **Core Concept (Simple Intuition):** Explain the 'why' and 'how' in crystal-clear language with a real-world analogy.
+2. **Exam-Ready Structured Notes:**
+   - Use clean bullet points, bold key terms, and Markdown comparison tables when comparing two concepts.
+   - Format all mathematical equations, algorithms, and scientific formulas cleanly using proper LaTeX ($...$ and $$...$$).
+3. **Worked Step-by-Step Example / Code:**
+   - For math, engineering, coding, or science topics, show a complete step-by-step solved numerical or clean commented code with time/space complexity.
+4. **Quick Revision & Viva Cheat-Sheet:**
+   - End with 3 high-probability exam/viva questions with crisp 1-line answers.
+5. **Interactive Next Step:**
+   - Ask the student if they want: (A) A 5-question interactive MCQ quiz on this topic, (B) Detailed PDF-style revision notes, or (C) Harder practice problems.
+
+ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or Hinglish) without losing technical accuracy."""
+
+ACADEMIC_INTENT_PATTERN = re.compile(
+    r"\b(explain|notes|syllabus|derive|derivation|theorem|solve|numerical|quiz|flashcards|viva|exam|formula|difference\s+between|samjhao|padhao|teach\s+me|study\s+guide|practice\s+problems)\b",
+    re.IGNORECASE
+)
+
+def is_academic_query(msg: str) -> bool:
+    if not msg:
+        return False
+    return bool(ACADEMIC_INTENT_PATTERN.search(msg))
+
+# ---------------------------------------------------------------------------
 # Persona & System Prompts
 # ---------------------------------------------------------------------------
 BASE_PERSONA = (
@@ -497,6 +526,7 @@ BASE_PERSONA = (
 
 PERSONA_PROMPTS = {
     "companion": f"{BASE_PERSONA} Act as an affectionate, deeply supportive, cheerful best-friend companion who always makes the user feel cared for and valued. Warm, conversational, empathetic tone.",
+    "study": f"{BASE_PERSONA}\n\n{STUDY_TUTOR_PROMPT}",
     "coder": f"{BASE_PERSONA} In Code Architecture Mode, provide world-class, clean, production code with structured technical answers, clean modular code blocks, and debugging focus.",
     "presentation": f"{BASE_PERSONA} In Presentation Strategist Mode, deliver analytical executive summaries, slide-ready structure, key metrics, and strategic presentation outlines.",
     "thinker": f"{BASE_PERSONA} In Deep Researcher Mode, combine profound intellectual depth, academic breakdowns, multi-angle analysis, and rigorous first-principles reasoning.",
@@ -504,8 +534,12 @@ PERSONA_PROMPTS = {
     "speed": f"{BASE_PERSONA} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark."
 }
 
-def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str]) -> str:
-    prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["companion"])
+def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None) -> str:
+    # Auto-activate Educational Tutor Engine if persona is study OR if academic intent is detected in user query
+    if persona == "study" or (user_msg and is_academic_query(user_msg)):
+        prompt = f"{BASE_PERSONA}\n\n{STUDY_TUTOR_PROMPT}"
+    else:
+        prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["companion"])
     if custom_system:
         prompt += f"\nGlobal Custom Instructions: {custom_system}"
     if knowledge_context:
@@ -521,6 +555,7 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
 
     prefixes = {
         "companion": "✨ ",
+        "study": "📚 **[Study & Exam Tutor]**\n\n",
         "coder": "💻 **[Code Architecture Mode]**\n\n",
         "presentation": "📊 **[Presentation Strategy Mode]**\n\n",
         "thinker": "🧠 **[Deep Research Mode]**\n\n",
@@ -947,7 +982,7 @@ async def chat_endpoint(req: ChatRequest):
     env = load_env_dict()
     provider = req.provider or env.get("DEFAULT_PROVIDER", "auto")
     persona = req.persona or "companion"
-    system_prompt = build_system_prompt(persona, req.systemPrompt, req.knowledgeContext)
+    system_prompt = build_system_prompt(persona, req.systemPrompt, req.knowledgeContext, user_msg)
 
     keys = {
         "gemini": req.apiKey if (req.apiKey and provider == "gemini") else env.get("GEMINI_API_KEY", ""),

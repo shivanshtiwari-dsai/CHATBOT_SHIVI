@@ -1899,6 +1899,7 @@ function executeSmartBuiltinEngine(query, persona = 'companion', knowledgeContex
 
     const personaPrefixes = {
         companion: `✨ `,
+        study: `📚 **[Study & Exam Tutor]**\n\n`,
         coder: `💻 **[Code Architecture Mode]**\n\n`,
         presentation: `📊 **[Presentation Strategy Mode]**\n\n`,
         thinker: `🧠 **[Deep Research Mode]**\n\n`,
@@ -2929,8 +2930,27 @@ Core Emotional & Conversational Guidelines:
 3. Natural Multilingual Soul: Communicate fluently in English, Hindi, Hinglish, and regional Indian languages with natural cultural warmth and relatable charm.
 4. Helpful & Empowering: Combine deep emotional resonance with clear, structured, and actionable guidance so the user always feels heard, cheered on, and thoroughly helped.`;
 
+            const STUDY_TUTOR_PROMPT = `You are ShiviAI Academic Tutor — an expert educator and exam mentor (like Gemini Guided Learning & ChatGPT Study Mode).
+
+WHEN PROVIDING STUDY MATERIAL OR TEACHING ANY TOPIC, ALWAYS STRUCTURE YOUR RESPONSE CLEARLY:
+1. **Core Concept (Simple Intuition):** Explain the 'why' and 'how' in crystal-clear language with a real-world analogy.
+2. **Exam-Ready Structured Notes:**
+   - Use clean bullet points, bold key terms, and Markdown comparison tables when comparing two concepts.
+   - Format all mathematical equations, algorithms, and scientific formulas cleanly using proper LaTeX ($...$ and $$...$$).
+3. **Worked Step-by-Step Example / Code:**
+   - For math, engineering, coding, or science topics, show a complete step-by-step solved numerical or clean commented code with time/space complexity.
+4. **Quick Revision & Viva Cheat-Sheet:**
+   - End with 3 high-probability exam/viva questions with crisp 1-line answers.
+5. **Interactive Next Step:**
+   - Ask the student if they want: (A) A 5-question interactive MCQ quiz on this topic, (B) Detailed PDF-style revision notes, or (C) Harder practice problems.
+
+ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or Hinglish) without losing technical accuracy.`;
+
+            const ACADEMIC_INTENT_REGEX = /\b(explain|notes|syllabus|derive|derivation|theorem|solve|numerical|quiz|flashcards|viva|exam|formula|difference\s+between|samjhao|padhao|teach\s+me|study\s+guide|practice\s+problems)\b/i;
+
             const personaPrompts = {
                 companion: `${baseShiviPersona} Act as an affectionate, deeply supportive, cheerful, and emotionally connected best-friend companion who always makes the user feel cared for and valued. Warm, conversational, empathetic tone.`,
+                study: `${baseShiviPersona}\n\n${STUDY_TUTOR_PROMPT}`,
                 coder: `${baseShiviPersona} In Code Architecture Mode, provide world-class, clean, production-grade code with structured technical answers, clean modular code blocks, and debugging focus.`,
                 presentation: `${baseShiviPersona} In Presentation Strategist Mode, deliver analytical executive summaries, slide-ready structure, key metrics, and strategic presentation outlines.`,
                 thinker: `${baseShiviPersona} In Deep Researcher Mode, combine profound intellectual depth, academic breakdowns, multi-angle analysis, and rigorous first-principles reasoning.`,
@@ -2938,7 +2958,9 @@ Core Emotional & Conversational Guidelines:
                 speed: `${baseShiviPersona} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark.`
             };
 
-            let systemPrompt = personaPrompts[persona] || personaPrompts.companion;
+            let systemPrompt = (persona === 'study' || ACADEMIC_INTENT_REGEX.test(cleanUserMsg))
+                ? `${baseShiviPersona}\n\n${STUDY_TUTOR_PROMPT}`
+                : (personaPrompts[persona] || personaPrompts.companion);
             if (body.systemPrompt) {
                 systemPrompt += `\nGlobal Custom Instructions: ${body.systemPrompt}`;
             }

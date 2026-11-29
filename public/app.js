@@ -109,6 +109,13 @@
             prefix: '✨ ',
             prompt: 'Tone & Style: Warm, conversational, empathetic, emotionally intelligent, and encouraging. Respond as an affectionate best friend and brilliant companion who listens deeply and validates the user.'
         },
+        study: {
+            id: 'study',
+            name: '📚 Study & Exam Tutor',
+            badge: 'Mode: Study & Exam Tutor',
+            prefix: '📚 **[Study & Exam Tutor]**\n\n',
+            prompt: 'Tone & Style: You are ShiviAI Academic Tutor — an expert educator and exam mentor (like Gemini Guided Learning & ChatGPT Study Mode). Deliver structured exam-ready notes, intuitive analogies, step-by-step mathematical/technical solutions, LaTeX equations ($...$ and $$...$$), and high-yield viva questions.'
+        },
         coder: {
             id: 'coder',
             name: '💻 Code Architect',
@@ -131,7 +138,7 @@
             prompt: 'Tone & Style: In-depth academic researcher, rigorous critical thinker, and multi-angle analyst. Provide structured deep dives, conceptual frameworks, counter-arguments, and comprehensive breakdowns.'
         }
     };
-    const PERSONA_KEYS = ['companion', 'coder', 'presentation', 'thinker'];
+    const PERSONA_KEYS = ['companion', 'study', 'coder', 'presentation', 'thinker'];
 
     // ==========================================
     // APPLICATION STATE
@@ -2265,6 +2272,24 @@
             parsed = newLines.join('\n');
         }
 
+        // Math & LaTeX Equation Rendering ($$...$$ display, $...$ inline)
+        parsed = parsed.replace(/\$\$([\s\S]*?)\$\$/g, (match, eq) => {
+            if (window.katex) {
+                try {
+                    return `<div class="math-display">${window.katex.renderToString(eq.trim(), { displayMode: true, throwOnError: false })}</div>`;
+                } catch(e) {}
+            }
+            return `<div class="math-display" style="text-align: center; margin: 10px 0; font-family: 'JetBrains Mono', monospace; background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 6px; overflow-x: auto;">$$ ${escapeHtml(eq.trim())} $$</div>`;
+        });
+        parsed = parsed.replace(/(^|[^\\])\$([^\$\n]+?)\$/g, (match, prefixChar, eq) => {
+            if (window.katex) {
+                try {
+                    return `${prefixChar}<span class="math-inline">${window.katex.renderToString(eq.trim(), { displayMode: false, throwOnError: false })}</span>`;
+                } catch(e) {}
+            }
+            return `${prefixChar}<code class="math-inline" style="background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono', monospace;">$${escapeHtml(eq.trim())}$</code>`;
+        });
+
         // Paragraphs & Line Breaks
         parsed = parsed.replace(/\n\n+/g, '</p><p>');
         parsed = `<p>${parsed}</p>`;
@@ -2273,6 +2298,7 @@
         parsed = parsed.replace(/<p>(<blockquote>.*?<\/blockquote>)<\/p>/g, '$1');
         parsed = parsed.replace(/<p>(<table>.*?<\/table>)<\/p>/g, '$1');
         parsed = parsed.replace(/<p>(<ul>.*?<\/ul>)<\/p>/g, '$1');
+        parsed = parsed.replace(/<p>(<div class="math-display">.*?<\/div>)<\/p>/g, '$1');
         parsed = parsed.replace(/\n/g, '<br>');
 
         // Re-inject code blocks

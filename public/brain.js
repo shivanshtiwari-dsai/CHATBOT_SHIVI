@@ -141,6 +141,7 @@ Core Capabilities & Guidelines:
 
         const personaHeaders = {
             companion: '✨ ',
+            study: '📚 **[Study & Exam Tutor]**\n\n',
             coder: '💻 **[Shivi Code Engine]**\n\n',
             presentation: '📊 **[Presentation Strategy Mode]**\n\n',
             thinker: '🧠 **[Deep Research Mode]**\n\n',

@@ -37,6 +37,10 @@
     
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- KaTeX for Beautiful LaTeX Math Formula Rendering ($...$ and $$...$$) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
     
     <link rel="stylesheet" href="style.css">
 </head>
@@ -88,6 +92,7 @@
                 <div class="persona-select-container">
                     <select id="personaSelect" class="sidebar-persona-select" title="Switch ShiviAI Mode">
                         <option value="companion" selected>✨ Friendly Companion</option>
+                        <option value="study">📚 Study &amp; Exam Tutor</option>
                         <option value="coder">💻 Code Architect</option>
                         <option value="presentation">📊 Presentation Strategist</option>
                         <option value="thinker">🧠 Deep Researcher</option>
@@ -155,6 +160,14 @@
                                 <div class="persona-menu-content">
                                     <span class="persona-menu-name">Friendly Companion</span>
                                     <span class="persona-menu-desc">Warm, conversational, empathetic</span>
+                                </div>
+                                <i data-lucide="check" class="persona-check-mark"></i>
+                            </button>
+                            <button type="button" class="persona-menu-item" data-persona="study">
+                                <span class="persona-menu-icon">📚</span>
+                                <div class="persona-menu-content">
+                                    <span class="persona-menu-name">Study &amp; Exam Tutor</span>
+                                    <span class="persona-menu-desc">Exam notes, step-by-step solving &amp; revision</span>
                                 </div>
                                 <i data-lucide="check" class="persona-check-mark"></i>
                             </button>
