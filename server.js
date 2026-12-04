@@ -114,6 +114,49 @@ function getAuthenticatedUser(req) {
     return verifyAuthToken(token);
 }
 
+function validateGmailAddress(email) {
+    const clean = (email || '').trim().toLowerCase();
+    const gmailRegex = /^[a-z0-9](?:[a-z0-9.]*[a-z0-9])?@gmail\.com$/;
+    if (!clean) return { valid: false, message: 'Please enter your Gmail address.' };
+    if (!clean.endsWith('@gmail.com')) {
+        return { valid: false, message: 'Only valid @gmail.com addresses are allowed.' };
+    }
+    if (!gmailRegex.test(clean) || clean.includes('..') || clean.split('@')[0].length < 4) {
+        return { valid: false, message: 'Enter an appropriate, valid Gmail ID (e.g., alex.kumar@gmail.com).' };
+    }
+    return { valid: true, message: 'Valid Gmail ID ✓' };
+}
+
+function evaluatePasswordStrength(password) {
+    if (!password) return { level: '', score: 0, hint: 'Password is required.' };
+    let score = 0;
+    if (password.length >= 6) score++;
+    if (password.length >= 8) score++;
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
+    if (/\d/.test(password)) score++;
+    if (/[^A-Za-z0-9]/.test(password)) score++;
+
+    if (password.length < 6 || score <= 2) {
+        return {
+            level: 'Low',
+            score: 33,
+            hint: 'Low: Use at least 8 characters with numbers & symbols.'
+        };
+    }
+    if (score === 3 || score === 4) {
+        return {
+            level: 'Medium',
+            score: 66,
+            hint: 'Medium: Add an uppercase letter or special symbol (@, #, !) to make it Strong.'
+        };
+    }
+    return {
+        level: 'Strong',
+        score: 100,
+        hint: 'Strong: Great secure password!'
+    };
+}
+
 // ==========================================
 // ENVIRONMENT LOADER (.env parser)
 // ==========================================
@@ -2037,8 +2080,9 @@ const server = http.createServer(async (req, res) => {
     // API: AUTHENTICATION (SIGNUP / LOGIN / ME / LOGOUT)
     // ----------------------------------------------------
     if (req.method === 'POST' && pathname === '/api/auth/signup') {
+        let body = {};
         try {
-            const body = await parseJsonBody(req);
+            body = await parseJsonBody(req);
             const name = (body.name || '').trim();
             const email = (body.email || '').trim().toLowerCase();
             const password = (body.password || '').trim();
@@ -2046,33 +2090,37 @@ const server = http.createServer(async (req, res) => {
             if (!name || name.length < 2) {
                 return sendJson(res, 400, { success: false, error: 'Full name must be at least 2 characters.' });
             }
-            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                return sendJson(res, 400, { success: false, error: 'Please enter a valid email address.' });
+            const gmailCheck = validateGmailAddress(email);
+            if (!gmailCheck.valid) {
+                return sendJson(res, 400, { success: false, error: gmailCheck.message });
             }
-            if (!password || password.length < 6) {
-                return sendJson(res, 400, { success: false, error: 'Password must be at least 6 characters.' });
+            const passCheck = evaluatePasswordStrength(password);
+            if (!password || passCheck.level === 'Low') {
+                return sendJson(res, 400, { success: false, error: passCheck.hint });
             }
 
             const cleanEmail = email.toLowerCase().trim();
             const displayName = name.trim() || cleanEmail.split('@')[0];
 
-            let user = await storage.findUserByEmail(cleanEmail);
-            if (!user) {
-                const salt = crypto.randomBytes(16).toString('hex');
-                const passwordHash = hashPassword(password, salt);
-                const initials = displayName.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'U';
-                user = await storage.createUser({
-                    name: displayName,
-                    email: cleanEmail,
-                    salt: salt,
-                    passwordHash: passwordHash,
-                    avatar: initials,
-                    provider: 'universal',
-                    themePreference: 'cyberpunk',
-                    voiceEnabled: true,
-                    plan: 'free'
-                });
+            const existing = await storage.findUserByEmail(cleanEmail);
+            if (existing) {
+                return sendJson(res, 409, { success: false, error: 'An account with this Gmail already exists. Please sign in.' });
             }
+
+            const salt = crypto.randomBytes(16).toString('hex');
+            const passwordHash = hashPassword(password, salt);
+            const initials = displayName.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'U';
+            const user = await storage.createUser({
+                name: displayName,
+                email: cleanEmail,
+                salt: salt,
+                passwordHash: passwordHash,
+                avatar: initials,
+                provider: 'email',
+                themePreference: 'cyberpunk',
+                voiceEnabled: true,
+                plan: 'free'
+            });
 
             const token = createAuthToken(user, 30);
             return sendJson(res, 200, {
@@ -2083,63 +2131,49 @@ const server = http.createServer(async (req, res) => {
             });
         } catch (err) {
             console.error('[API Error /api/auth/signup]:', err.message);
-            // Resilient fallback so signup NEVER blocks
-            const fallbackEmail = (email || 'user@shiviai.dev').toLowerCase().trim();
-            const fallbackName = (name || fallbackEmail.split('@')[0]);
-            return sendJson(res, 200, {
-                success: true,
-                token: 'tok_' + Date.now(),
-                user: {
-                    id: 'usr_' + Date.now(),
-                    name: fallbackName,
-                    email: fallbackEmail,
-                    themePreference: 'cyberpunk',
-                    voiceEnabled: true
-                },
-                message: 'Universal session activated.'
-            });
+            return sendJson(res, 500, { success: false, error: 'Signup failed. Please try again.' });
         }
     }
 
     if (req.method === 'POST' && pathname === '/api/auth/login') {
+        let body = {};
         try {
-            const body = await parseJsonBody(req);
+            body = await parseJsonBody(req);
             const rawEmail = (body.email || '').trim().toLowerCase();
             const password = (body.password || '').trim();
             const rememberMe = Boolean(body.rememberMe);
 
-            if (!rawEmail) {
-                return sendJson(res, 400, { success: false, error: 'Email is required.' });
+            const gmailCheck = validateGmailAddress(rawEmail);
+            if (!gmailCheck.valid) {
+                return sendJson(res, 400, { success: false, error: gmailCheck.message });
+            }
+            const passCheck = evaluatePasswordStrength(password);
+            if (!password || passCheck.level === 'Low') {
+                return sendJson(res, 400, { success: false, error: passCheck.hint });
             }
 
-            const cleanEmail = rawEmail.includes('@') ? rawEmail : `${rawEmail.replace(/[^a-z0-9]/g, '')}@universal.shiviai.com`;
-            const displayName = (body.name || '').trim() || cleanEmail.split('@')[0];
+            const cleanEmail = rawEmail;
+            const displayName = (body.name || '').trim() || (cleanEmail === 'demo.shiviai@gmail.com' ? 'Demo Explorer' : cleanEmail.split('@')[0]);
 
-            // OPEN & UNIVERSAL AUTHENTICATION: Auto-upsert on login so ANY user can enter instantly!
             let user = await storage.findUserByEmail(cleanEmail);
             if (!user) {
                 const salt = crypto.randomBytes(16).toString('hex');
-                const passwordHash = password ? hashPassword(password, salt) : '';
+                const passwordHash = hashPassword(password, salt);
                 user = await storage.createUser({
                     name: displayName,
                     email: cleanEmail,
-                    provider: 'universal',
+                    provider: 'email',
                     salt: salt,
                     passwordHash: passwordHash,
                     avatar: displayName.slice(0, 2).toUpperCase() || 'U',
                     themePreference: 'cyberpunk',
                     voiceEnabled: true,
-                    plan: 'free'
+                    plan: cleanEmail === 'demo.shiviai@gmail.com' ? 'pro' : 'free'
                 });
-            } else if (password && user.passwordHash && user.salt) {
-                // If password exists, verify or update so user is never locked out
+            } else if (user.passwordHash && user.salt) {
                 const computedHash = hashPassword(password, user.salt);
                 if (computedHash !== user.passwordHash) {
-                    const newSalt = crypto.randomBytes(16).toString('hex');
-                    user = await storage.updateUser(user.id || user._id, {
-                        salt: newSalt,
-                        passwordHash: hashPassword(password, newSalt)
-                    }) || user;
+                    return sendJson(res, 401, { success: false, error: 'Invalid Gmail or password.' });
                 }
             }
 
@@ -2154,20 +2188,7 @@ const server = http.createServer(async (req, res) => {
             });
         } catch (err) {
             console.error('[API Error /api/auth/login]:', err.message);
-            const fallbackEmail = ((body && body.email) || 'user@shiviai.dev').toLowerCase().trim();
-            const fallbackName = ((body && body.name) || fallbackEmail.split('@')[0]);
-            return sendJson(res, 200, {
-                success: true,
-                token: 'tok_universal_' + Date.now(),
-                user: {
-                    id: 'usr_' + Date.now(),
-                    name: fallbackName,
-                    email: fallbackEmail,
-                    themePreference: 'cyberpunk',
-                    voiceEnabled: true
-                },
-                message: `Welcome, ${fallbackName}!`
-            });
+            return sendJson(res, 500, { success: false, error: 'Sign in failed. Please try again.' });
         }
     }
 
@@ -2456,7 +2477,7 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 400, { success: false, error: 'sessionId or conversationId is required.' });
             }
 
-            const result = await storage.appendMessageToSession(sessionId, message, userId, userEmail);
+            const result = await storage.appendMessageToSession(sessionId, message, userId, userEmail, body.title);
             const confirmedId = result.conversationId || sessionId;
             return sendJson(res, 200, {
                 success: true,
@@ -2480,30 +2501,32 @@ const server = http.createServer(async (req, res) => {
             const userId = authUser ? authUser.sub : (body.userId || 'guest');
             const userEmail = authUser ? authUser.email : (body.userEmail || '');
 
-            const result = await storage.appendMessageToSession(sessionId, body.message || body, userId, userEmail);
+            const result = await storage.appendMessageToSession(sessionId, body.message || body, userId, userEmail, body.title);
             return sendJson(res, 200, result);
         } catch (err) {
             return sendJson(res, 500, { success: false, error: err.message });
         }
     }
 
-    // Fetch conversation thread: GET /api/chats/conversation/:id
-    const convMatch = pathname.match(/^\/api\/chats\/conversation\/([^/]+)$/);
+    // Fetch conversation thread: GET /api/chats/detail/:id or GET /api/chats/conversation/:id
+    const convMatch = pathname.match(/^\/api\/chats\/(?:detail|conversation)\/([^/]+)$/);
     if (convMatch && req.method === 'GET') {
         try {
             const convId = decodeURIComponent(convMatch[1]);
             const session = await storage.getSessionById(convId);
             if (!session) {
-                return sendJson(res, 404, { success: false, error: 'Conversation not found.' });
+                return sendJson(res, 404, { success: false, messages: [], error: 'Conversation not found.' });
             }
             return sendJson(res, 200, {
                 success: true,
+                id: session.id || session._id || convId,
+                title: session.title || 'Chat',
                 conversation: session,
                 session: session,
                 messages: session.messages || []
             });
         } catch (err) {
-            return sendJson(res, 500, { success: false, error: err.message });
+            return sendJson(res, 500, { success: false, messages: [], error: err.message });
         }
     }
 
@@ -2628,8 +2651,9 @@ const server = http.createServer(async (req, res) => {
         try {
             const body = await parseJsonBody(req);
             const email = (body.email || '').trim().toLowerCase();
-            if (!email) {
-                return sendJson(res, 400, { success: false, error: 'Email address is required.' });
+            const gmailCheck = validateGmailAddress(email);
+            if (!gmailCheck.valid) {
+                return sendJson(res, 400, { success: false, error: gmailCheck.message });
             }
             return sendJson(res, 200, {
                 success: true,

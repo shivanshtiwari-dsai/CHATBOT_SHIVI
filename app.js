@@ -222,21 +222,64 @@
     };
 
     // ==========================================
-    // 100% PURE MONGODB STORAGE & IN-MEMORY STATE ARCHITECTURE
+    // PERSISTENT SINGLE-LOGIN SESSION & MONGODB ARCHITECTURE
     // ==========================================
-    // One-Time Browser Client Cleanup on App Load: Purge all legacy stored chats and user data
-    try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-            Object.keys(localStorage).forEach((key) => {
-                if (key.startsWith('shivi_') || key.includes('chat') || key.includes('messages') || key.includes('user') || key.includes('token') || key.includes('auth') || key === 'theme' || key === 'color-mode') {
-                    localStorage.removeItem(key);
-                }
-            });
+    const SESSION_STORAGE_KEY = 'shiviai_active_session';
+
+    // Strict Valid Gmail Checker
+    function validateGmailAddress(email) {
+        const clean = (email || '').trim().toLowerCase();
+        // Must be 4+ chars before @gmail.com, valid Gmail characters (letters, numbers, dots), no consecutive dots
+        const gmailRegex = /^[a-z0-9](?:[a-z0-9.]*[a-z0-9])?@gmail\.com$/;
+        if (!clean) return { valid: false, message: 'Please enter your Gmail address.' };
+        if (!clean.endsWith('@gmail.com')) {
+            return { valid: false, message: 'Only valid @gmail.com addresses are allowed.' };
         }
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-            sessionStorage.clear();
+        if (!gmailRegex.test(clean) || clean.includes('..') || clean.split('@')[0].length < 4) {
+            return { valid: false, message: 'Enter an appropriate, valid Gmail ID (e.g., alex.kumar@gmail.com).' };
         }
-    } catch (cleanErr) {}
+        return { valid: true, message: 'Valid Gmail ID ✓' };
+    }
+
+    // Real-Time Password Strength Evaluator (Low / Medium / Strong)
+    function evaluatePasswordStrength(password) {
+        if (!password) return { level: '', score: 0, color: 'transparent', hint: '' };
+
+        let score = 0;
+        if (password.length >= 6) score++;
+        if (password.length >= 8) score++;
+        if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
+        if (/\d/.test(password)) score++;
+        if (/[^A-Za-z0-9]/.test(password)) score++;
+
+        if (password.length < 6 || score <= 2) {
+            return {
+                level: 'Low',
+                score: 33,
+                color: '#ef4444', // Red
+                hint: 'Low: Use at least 8 characters with numbers & symbols.'
+            };
+        }
+        if (score === 3 || score === 4) {
+            return {
+                level: 'Medium',
+                score: 66,
+                color: '#f59e0b', // Amber/Yellow
+                hint: 'Medium: Add an uppercase letter or special symbol (@, #, !) to make it Strong.'
+            };
+        }
+        return {
+            level: 'Strong',
+            score: 100,
+            color: '#10b981', // Emerald Green
+            hint: 'Strong: Great secure password!'
+        };
+    }
+
+    if (typeof window !== 'undefined') {
+        window.validateGmailAddress = validateGmailAddress;
+        window.evaluatePasswordStrength = evaluatePasswordStrength;
+    }
 
     // Pure MongoDB Memory State Accessors
     function setCurrentUser(user) {
@@ -270,6 +313,10 @@
         if (!sessionId || !message) return;
         try {
             const user = state.auth.user;
+            const cur = state.sessions.find(s => s.id === sessionId) || getCurrentSession();
+            if (cur) {
+                cur.updatedAt = new Date().toISOString();
+            }
             const res = await fetch('/api/chats/message', {
                 method: 'POST',
                 headers: {
@@ -279,6 +326,7 @@
                 body: JSON.stringify({
                     sessionId: sessionId,
                     conversationId: sessionId,
+                    title: cur && cur.title ? cur.title : undefined,
                     userId: user ? (user.id || user.email) : 'guest',
                     userEmail: user ? user.email : '',
                     message: message
@@ -286,10 +334,12 @@
             });
             if (res.ok) {
                 const data = await res.json();
-                if (data.conversationId && (!state.currentSessionId || state.currentSessionId.startsWith('temp_'))) {
-                    state.currentSessionId = data.conversationId;
-                    const cur = getCurrentSession();
-                    if (cur) cur.id = data.conversationId;
+                if (data.conversationId && cur && cur.id !== data.conversationId) {
+                    const wasActive = state.currentSessionId === sessionId;
+                    cur.id = data.conversationId;
+                    if (wasActive) {
+                        setActiveChatId(data.conversationId);
+                    }
                 }
             }
         } catch (err) {
@@ -322,19 +372,32 @@
         }
     }
 
+    function sortSessionsNewestFirst(list) {
+        if (!Array.isArray(list)) return [];
+        return list.slice().sort((a, b) => {
+            const ta = new Date((a && (a.updatedAt || a.createdAt)) || 0).getTime() || 0;
+            const tb = new Date((b && (b.updatedAt || b.createdAt)) || 0).getTime() || 0;
+            return tb - ta;
+        });
+    }
+
     async function fetchUserChatsFromMongo(user) {
         if (!user || (!user.email && !user.id)) return [];
         try {
-            const identifier = encodeURIComponent(user.email || user.id);
             const token = state.auth.token;
-            const res = await fetch(`/api/chats/${identifier}`, {
-                headers: {
-                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-                }
-            });
+            const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+            const primaryUrl = user.email
+                ? `/api/chats?email=${encodeURIComponent(user.email)}`
+                : `/api/chats/${encodeURIComponent(user.id)}`;
+
+            let res = await fetch(primaryUrl, { headers });
+            if (!res.ok && user.email) {
+                res = await fetch(`/api/chats/${encodeURIComponent(user.email)}`, { headers });
+            }
             if (res.ok) {
                 const data = await res.json();
-                return data.conversations || data.recentChats || data.sessions || [];
+                const rawList = data.chats || data.conversations || data.recentChats || data.sessions || [];
+                return sortSessionsNewestFirst(rawList);
             }
         } catch (err) {
             console.warn('[MongoDB] Error fetching chats:', err.message);
@@ -346,22 +409,47 @@
         if (!sessionId) return null;
         try {
             const token = state.auth.token;
-            const res = await fetch(`/api/chats/conversation/${encodeURIComponent(sessionId)}`, {
-                headers: {
-                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-                }
-            });
+            const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+            const encodedId = encodeURIComponent(sessionId);
+
+            let res = await fetch(`/api/chats/detail/${encodedId}`, { headers });
+            if (!res.ok) {
+                res = await fetch(`/api/chats/conversation/${encodedId}`, { headers });
+            }
             if (res.ok) {
                 const data = await res.json();
-                const session = data.conversation || data.session;
-                if (session) {
-                    const idx = state.sessions.findIndex(s => s.id === sessionId);
+                const existing = state.sessions.find(s => s.id === sessionId);
+                const rawConv = data.conversation || data.session;
+                const messages = Array.isArray(data.messages)
+                    ? data.messages
+                    : (rawConv && Array.isArray(rawConv.messages) ? rawConv.messages : []);
+
+                const resolvedSession = rawConv
+                    ? Object.assign({}, existing || {}, rawConv, {
+                        id: rawConv.id || data.id || sessionId,
+                        title: rawConv.title || data.title || (existing && existing.title) || 'Untitled Chat',
+                        messages
+                    })
+                    : (data.success
+                        ? Object.assign({}, existing || {}, {
+                            id: data.id || sessionId,
+                            title: data.title || (existing && existing.title) || 'Untitled Chat',
+                            messages
+                        })
+                        : null);
+
+                if (resolvedSession) {
+                    const idx = state.sessions.findIndex(s => s.id === sessionId || s.id === resolvedSession.id);
                     if (idx !== -1) {
-                        state.sessions[idx] = session;
+                        state.sessions[idx] = resolvedSession;
                     } else {
-                        state.sessions.unshift(session);
+                        state.sessions.unshift(resolvedSession);
                     }
-                    return session;
+                    state.recentChats = state.sessions;
+                    if (state.currentSessionId === sessionId || state.currentSessionId === resolvedSession.id) {
+                        setMessages(resolvedSession.messages);
+                    }
+                    return resolvedSession;
                 }
             }
         } catch (err) {
@@ -763,7 +851,12 @@
         authSignupForm: document.getElementById('authSignupForm'),
         authForgotForm: document.getElementById('authForgotForm'),
         loginEmail: document.getElementById('loginEmail'),
+        loginEmailFeedback: document.getElementById('loginEmailFeedback'),
         loginPassword: document.getElementById('loginPassword'),
+        loginPassStrengthContainer: document.getElementById('loginPassStrengthContainer'),
+        loginPassStrengthFill: document.getElementById('loginPassStrengthFill'),
+        loginPassStrengthText: document.getElementById('loginPassStrengthText'),
+        loginPassStrengthHint: document.getElementById('loginPassStrengthHint'),
         loginRememberMe: document.getElementById('loginRememberMe'),
         btnAuthLoginSubmit: document.getElementById('btnAuthLoginSubmit'),
         toggleLoginPassBtn: document.getElementById('toggleLoginPassBtn'),
@@ -783,16 +876,20 @@
         btnDirectEnter: document.getElementById('btnDirectEnter'),
         directFormName: document.getElementById('directFormName'),
         directFormEmail: document.getElementById('directFormEmail'),
+        directFormEmailFeedback: document.getElementById('directFormEmailFeedback'),
         btnDirectSubmit: document.getElementById('btnDirectSubmit'),
         signupName: document.getElementById('signupName'),
         signupEmail: document.getElementById('signupEmail'),
+        signupEmailFeedback: document.getElementById('signupEmailFeedback'),
         signupPassword: document.getElementById('signupPassword'),
         signupConfirmPassword: document.getElementById('signupConfirmPassword'),
         signupTermsAgree: document.getElementById('signupTermsAgree'),
         toggleSignupPassBtn: document.getElementById('toggleSignupPassBtn'),
         toggleSignupPassIcon: document.getElementById('toggleSignupPassIcon'),
         passStrengthContainer: document.getElementById('passStrengthContainer'),
+        passStrengthFill: document.getElementById('passStrengthFill'),
         passStrengthText: document.getElementById('passStrengthText'),
+        passStrengthHint: document.getElementById('passStrengthHint'),
         passBar1: document.getElementById('passBar1'),
         passBar2: document.getElementById('passBar2'),
         passBar3: document.getElementById('passBar3'),
@@ -843,45 +940,122 @@
     // SHIVIAI AUTHENTICATION & SESSION CONTROLLER
     // ==========================================
     const Auth = {
-        checkPasswordStrength(password) {
-            let score = 0;
-            if (!password) return { score: 0, text: 'Too weak', level: 'weak' };
-            if (password.length >= 8) score++;
-            if (password.length >= 12) score++;
-            if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
-            if (/[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password)) score++;
-
-            let level = 'weak';
-            let text = 'Too weak';
-            if (score <= 1) {
-                level = 'weak';
-                text = 'Weak';
-            } else if (score === 2) {
-                level = 'medium';
-                text = 'Fair';
-            } else if (score === 3) {
-                level = 'medium';
-                text = 'Good';
-            } else if (score >= 4) {
-                level = 'strong';
-                text = 'Strong & Secure';
-            }
-            return { score, text, level };
+        validateGmail(email) {
+            return validateGmailAddress(email);
         },
 
-        updateStrengthUI(password) {
-            const { score, text } = this.checkPasswordStrength(password);
-            if (elements.passStrengthText) elements.passStrengthText.textContent = text;
-            const bars = [elements.passBar1, elements.passBar2, elements.passBar3, elements.passBar4];
-            bars.forEach((bar, idx) => {
-                if (!bar) return;
-                bar.className = 'pass-bar';
-                if (idx < score) {
-                    if (score <= 1) bar.classList.add('lvl-weak');
-                    else if (score <= 3) bar.classList.add('lvl-medium');
-                    else bar.classList.add('lvl-strong');
+        checkPasswordStrength(password) {
+            return evaluatePasswordStrength(password);
+        },
+
+        updateEmailFeedbackUI(inputEl, feedbackEl, showEmptyError = false) {
+            if (!inputEl) return { valid: false, message: '' };
+            const val = inputEl.value || '';
+            if (!val.trim() && !showEmptyError) {
+                inputEl.classList.remove('is-valid', 'is-invalid');
+                if (feedbackEl) {
+                    feedbackEl.textContent = '';
+                    feedbackEl.className = 'auth-field-feedback';
                 }
-            });
+                return { valid: false, message: '' };
+            }
+            const res = validateGmailAddress(val);
+            inputEl.classList.toggle('is-valid', res.valid);
+            inputEl.classList.toggle('is-invalid', !res.valid);
+            if (feedbackEl) {
+                feedbackEl.textContent = res.message;
+                feedbackEl.className = `auth-field-feedback ${res.valid ? 'is-valid' : 'is-invalid'}`;
+            }
+            return res;
+        },
+
+        updateStrengthUI(password, target = 'signup') {
+            const evalResult = evaluatePasswordStrength(password);
+            const isLogin = target === 'login';
+            const container = isLogin ? elements.loginPassStrengthContainer : elements.passStrengthContainer;
+            const fill = isLogin ? elements.loginPassStrengthFill : elements.passStrengthFill;
+            const badge = isLogin ? elements.loginPassStrengthText : elements.passStrengthText;
+            const hint = isLogin ? elements.loginPassStrengthHint : elements.passStrengthHint;
+
+            if (!password) {
+                if (container) container.style.display = 'none';
+                if (fill) {
+                    fill.style.width = '0%';
+                    fill.style.backgroundColor = 'transparent';
+                }
+                if (badge) badge.textContent = '';
+                if (hint) hint.textContent = '';
+                return evalResult;
+            }
+
+            if (container) container.style.display = 'flex';
+            if (fill) {
+                fill.style.width = `${evalResult.score}%`;
+                fill.style.backgroundColor = evalResult.color;
+            }
+            if (badge) {
+                badge.textContent = evalResult.level;
+                badge.style.color = evalResult.color;
+                badge.style.backgroundColor = `${evalResult.color}1f`;
+            }
+            if (hint) {
+                hint.textContent = evalResult.hint;
+                hint.style.color = evalResult.level === 'Low' ? '#fca5a5' : (evalResult.level === 'Medium' ? '#fcd34d' : '#6ee7b7');
+            }
+            return evalResult;
+        },
+
+        saveSession(userObj, token, rememberMe = true) {
+            if (typeof window === 'undefined' || !window.localStorage || !userObj || !token) return;
+            try {
+                const payload = {
+                    user: userObj,
+                    token: token,
+                    rememberMe: Boolean(rememberMe),
+                    loggedInAt: new Date().toISOString(),
+                    expiresAt: Date.now() + (365 * 86400000)
+                };
+                localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {
+                console.warn('[Auth] Could not persist session to localStorage:', e);
+            }
+        },
+
+        getStoredSession() {
+            if (typeof window === 'undefined' || !window.localStorage) return null;
+            try {
+                const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.user || !parsed.token) {
+                    localStorage.removeItem(SESSION_STORAGE_KEY);
+                    return null;
+                }
+                if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
+                    localStorage.removeItem(SESSION_STORAGE_KEY);
+                    return null;
+                }
+                return parsed;
+            } catch (e) {
+                try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (_) {}
+                return null;
+            }
+        },
+
+        clearSession() {
+            try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                    localStorage.removeItem(SESSION_STORAGE_KEY);
+                    Object.keys(localStorage).forEach((key) => {
+                        if (key.startsWith('shivi_') || key.startsWith('shiviai_') || key.includes('chat') || key.includes('messages') || key.includes('user') || key.includes('token') || key.includes('auth')) {
+                            localStorage.removeItem(key);
+                        }
+                    });
+                }
+                if (typeof window !== 'undefined' && window.sessionStorage) {
+                    sessionStorage.clear();
+                }
+            } catch (e) {}
         },
 
         showAlert(message, type = 'error') {
@@ -1063,33 +1237,34 @@
             this.hideAlert();
 
             try {
-                const rawEmail = (email || '').trim().toLowerCase();
-                const cleanEmail = rawEmail.includes('@') ? rawEmail : `${rawEmail.replace(/[^a-z0-9]/g, '')}@universal.shiviai.com`;
-                const cleanPassword = password || 'User@123';
+                const gmailCheck = validateGmailAddress(email);
+                if (!gmailCheck.valid) {
+                    this.updateEmailFeedbackUI(elements.loginEmail, elements.loginEmailFeedback, true);
+                    this.showAlert(gmailCheck.message, 'error');
+                    playSound('alert');
+                    return;
+                }
 
-                let res = await fetch('/api/auth/login', {
+                const cleanEmail = (email || '').trim().toLowerCase();
+                const cleanPassword = (password || '').trim();
+                const passCheck = evaluatePasswordStrength(cleanPassword);
+                if (!cleanPassword || passCheck.level === 'Low') {
+                    this.updateStrengthUI(cleanPassword, 'login');
+                    this.showAlert(passCheck.hint || 'Password strength is too Low. Use at least 8 characters with uppercase, numbers, or symbols.', 'error');
+                    playSound('alert');
+                    return;
+                }
+
+                const res = await fetch('/api/auth/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: cleanEmail, password: cleanPassword, rememberMe })
+                    body: JSON.stringify({ email: cleanEmail, password: cleanPassword, rememberMe: Boolean(rememberMe) })
                 });
 
-                let responseData = await res.json().catch(() => ({}));
-
-                if (!res.ok || !responseData.token) {
-                    // Fallback to /api/users/sync immediately (Auto-upsert)
-                    const syncRes = await fetch('/api/users/sync', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            email: cleanEmail,
-                            name: cleanEmail.split('@')[0],
-                            password: cleanPassword,
-                            provider: 'universal'
-                        })
-                    });
-                    if (syncRes.ok) {
-                        responseData = await syncRes.json().catch(() => ({}));
-                    }
+                const responseData = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const errMsg = responseData.detail || responseData.error || `Sign in failed (${res.status})`;
+                    throw new Error(errMsg);
                 }
 
                 const u = responseData.user || {};
@@ -1097,7 +1272,7 @@
                     id: u.id || u._id || ('usr_' + Date.now()),
                     name: u.name || cleanEmail.split('@')[0],
                     email: u.email || cleanEmail,
-                    provider: u.provider || 'universal',
+                    provider: u.provider || 'email',
                     avatar: u.avatar || (cleanEmail.slice(0, 2).toUpperCase() || 'U'),
                     themePreference: u.themePreference || (u.settings && u.settings.theme) || 'cyberpunk',
                     voiceEnabled: u.voiceEnabled !== undefined ? u.voiceEnabled : ((u.settings && u.settings.voiceEnabled !== undefined) ? u.settings.voiceEnabled : true)
@@ -1105,15 +1280,14 @@
 
                 const token = responseData.token || ('tok_' + Date.now());
 
-                // Store user profile strictly in in-memory state ONLY (ZERO client storage)
                 state.auth.token = token;
                 state.auth.user = userObj;
                 state.currentUser = userObj;
                 state.auth.isAuthenticated = true;
                 state.auth.isLoading = false;
                 setCurrentUser(userObj);
+                this.saveSession(userObj, token, rememberMe);
 
-                // Apply user.themePreference and voice preference directly from MongoDB response
                 if (userObj.themePreference) {
                     setTheme(userObj.themePreference);
                 }
@@ -1128,30 +1302,9 @@
                 playSound('success');
 
             } catch (err) {
-                console.warn('[Login Notice]:', err.message);
-                const rawEmail = (email || 'user@shiviai.dev').trim().toLowerCase();
-                const fallbackEmail = rawEmail.includes('@') ? rawEmail : `${rawEmail.replace(/[^a-z0-9]/g, '')}@universal.shiviai.com`;
-                const fallbackUser = {
-                    id: 'usr_' + Date.now(),
-                    name: fallbackEmail.split('@')[0],
-                    email: fallbackEmail,
-                    provider: 'universal',
-                    avatar: fallbackEmail.slice(0, 2).toUpperCase() || 'U',
-                    themePreference: 'cyberpunk',
-                    voiceEnabled: true
-                };
-
-                state.auth.token = 'tok_' + Date.now();
-                state.auth.user = fallbackUser;
-                state.currentUser = fallbackUser;
-                state.auth.isAuthenticated = true;
-                state.auth.isLoading = false;
-                setCurrentUser(fallbackUser);
-
-                await loadSavedState(fallbackUser);
-                this.unlockApp();
-                showToast(`Welcome, ${fallbackUser.name}!`, 'sparkles');
-                playSound('success');
+                console.warn('[Login Error]:', err.message);
+                this.showAlert(err.message || 'Sign in failed. Please check your Gmail and password.', 'error');
+                playSound('alert');
             } finally {
                 if (elements.btnAuthLoginSubmit) elements.btnAuthLoginSubmit.classList.remove('loading');
             }
@@ -1162,15 +1315,28 @@
             this.hideAlert();
 
             try {
+                const gmailCheck = validateGmailAddress(email);
+                if (!gmailCheck.valid) {
+                    this.updateEmailFeedbackUI(elements.signupEmail, elements.signupEmailFeedback, true);
+                    throw new Error(gmailCheck.message);
+                }
+
+                const cleanEmail = (email || '').trim().toLowerCase();
+                const passCheck = evaluatePasswordStrength(password);
+                if (!password || passCheck.level === 'Low') {
+                    this.updateStrengthUI(password, 'signup');
+                    throw new Error(passCheck.hint || 'Password strength is Low. Use at least 8 characters with numbers & symbols.');
+                }
+
                 const res = await fetch('/api/auth/signup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, email, password })
+                    body: JSON.stringify({ name, email: cleanEmail, password })
                 });
 
                 if (!res.ok) {
                     const err = await res.json().catch(() => ({}));
-                    throw new Error(err.error || `Signup failed (${res.status})`);
+                    throw new Error(err.detail || err.error || `Signup failed (${res.status})`);
                 }
 
                 const responseData = await res.json();
@@ -1178,7 +1344,6 @@
                     throw new Error('Signup failed to return session token');
                 }
 
-                // Call POST /api/users/sync to sync profile strictly from MongoDB
                 let syncedUser = responseData.user;
                 try {
                     const syncRes = await fetch('/api/users/sync', {
@@ -1187,7 +1352,7 @@
                             'Content-Type': 'application/json',
                             'Authorization': `Bearer ${responseData.token}`
                         },
-                        body: JSON.stringify({ name, email, provider: 'email' })
+                        body: JSON.stringify({ name, email: cleanEmail, provider: 'email' })
                     });
                     if (syncRes.ok) {
                         const syncData = await syncRes.json();
@@ -1198,20 +1363,20 @@
                 const userObj = {
                     id: syncedUser.id,
                     name: syncedUser.name || name,
-                    email: syncedUser.email || email,
+                    email: syncedUser.email || cleanEmail,
                     provider: syncedUser.provider || 'email',
                     avatar: syncedUser.avatar || (name ? name.slice(0, 2).toUpperCase() : 'U'),
                     themePreference: syncedUser.themePreference || (syncedUser.settings && syncedUser.settings.theme) || 'cyberpunk',
                     voiceEnabled: syncedUser.voiceEnabled !== undefined ? syncedUser.voiceEnabled : true
                 };
 
-                // Store returned user profile ONLY in React memory state (ZERO localStorage)
                 state.auth.token = responseData.token;
                 state.auth.user = userObj;
                 state.currentUser = userObj;
                 state.auth.isAuthenticated = true;
                 state.auth.isLoading = false;
                 setCurrentUser(userObj);
+                this.saveSession(userObj, responseData.token, true);
 
                 if (userObj.themePreference) {
                     setTheme(userObj.themePreference);
@@ -1240,7 +1405,7 @@
                 });
                 if (!res.ok) {
                     const err = await res.json().catch(() => ({}));
-                    throw new Error(err.error || 'OAuth authentication failed');
+                    throw new Error(err.detail || err.error || 'OAuth authentication failed');
                 }
                 const responseData = await res.json();
 
@@ -1276,13 +1441,13 @@
                     voiceEnabled: syncedUser.voiceEnabled !== undefined ? syncedUser.voiceEnabled : true
                 };
 
-                // Store returned user profile ONLY in React memory state (ZERO localStorage)
                 state.auth.token = responseData.token;
                 state.auth.user = userObj;
                 state.currentUser = userObj;
                 state.auth.isAuthenticated = true;
                 state.auth.isLoading = false;
                 setCurrentUser(userObj);
+                this.saveSession(userObj, responseData.token, true);
 
                 if (userObj.themePreference) {
                     setTheme(userObj.themePreference);
@@ -1336,7 +1501,6 @@
                     }
                 } catch (sErr) {}
 
-                // Store strictly in in-memory state (ZERO localStorage)
                 state.auth.user = guestUser;
                 state.currentUser = guestUser;
                 state.auth.token = token;
@@ -1344,6 +1508,7 @@
                 state.auth.isLoading = false;
                 state.activeView = 'chat';
                 setCurrentUser(guestUser);
+                this.saveSession(guestUser, token, true);
 
                 this.closeAccountChooser();
                 await loadSavedState(guestUser);
@@ -1359,8 +1524,16 @@
         async handleDirectLogin(name, email) {
             try {
                 this.hideAlert();
-                const cleanName = (name || '').trim() || `Explorer #${Math.floor(1000 + Math.random() * 9000)}`;
-                const cleanEmail = (email || '').trim().toLowerCase() || `direct_${Date.now().toString(36)}@shiviai.demo`;
+                const gmailCheck = validateGmailAddress(email);
+                if (!gmailCheck.valid) {
+                    this.updateEmailFeedbackUI(elements.directFormEmail, elements.directFormEmailFeedback, true);
+                    this.showAlert(gmailCheck.message, 'error');
+                    playSound('alert');
+                    return;
+                }
+
+                const cleanEmail = (email || '').trim().toLowerCase();
+                const cleanName = (name || '').trim() || cleanEmail.split('@')[0];
                 const initials = cleanName.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'U';
 
                 const directUser = {
@@ -1370,7 +1543,6 @@
                     avatar: initials
                 };
 
-                // Sync strictly to MongoDB
                 let token = `direct_token_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
                 try {
                     const syncRes = await fetch('/api/users/sync', {
@@ -1389,7 +1561,6 @@
                     }
                 } catch (sErr) {}
 
-                // Store strictly in in-memory state (ZERO localStorage)
                 state.auth.user = directUser;
                 state.currentUser = directUser;
                 state.auth.token = token;
@@ -1397,6 +1568,7 @@
                 state.auth.isLoading = false;
                 state.activeView = 'chat';
                 setCurrentUser(directUser);
+                this.saveSession(directUser, token, true);
 
                 this.closeAccountChooser();
                 await loadSavedState(directUser);
@@ -1568,15 +1740,8 @@
                 state.canvas.currentSlideIndex = 0;
             }
 
-            // Wipe legacy client storage and clear sessionStorage
-            try {
-                Object.keys(localStorage).forEach((key) => {
-                    if (key.startsWith('shivi_') || key.includes('chat') || key.includes('messages') || key.includes('user') || key.includes('token') || key.includes('auth')) {
-                        localStorage.removeItem(key);
-                    }
-                });
-                sessionStorage.clear();
-            } catch (storageErr) {}
+            // Clear persistent single-login session and client storage on explicit logout
+            this.clearSession();
 
             // Wipe DOM chat elements so nothing leaks on the screen
             if (elements.messagesList) elements.messagesList.innerHTML = '';
@@ -1673,13 +1838,36 @@
                     }
                 }
 
-                // 4. Pure MongoDB Architecture: Active in-memory session only
+                // 4. Restore Persistent Single-Login Session from localStorage (unless explicitly logged out)
+                const storedSession = this.getStoredSession();
+                if (storedSession && storedSession.user && storedSession.token) {
+                    const restoredUser = storedSession.user;
+                    state.auth.token = storedSession.token;
+                    state.auth.user = restoredUser;
+                    state.currentUser = restoredUser;
+                    state.auth.isAuthenticated = true;
+                    state.auth.isLoading = false;
+                    setCurrentUser(restoredUser);
+
+                    if (restoredUser.themePreference) {
+                        setTheme(restoredUser.themePreference);
+                    }
+                    if (restoredUser.voiceEnabled !== undefined) {
+                        state.voiceEnabled = restoredUser.voiceEnabled;
+                        if (window.voiceService) window.voiceService.isVoiceEnabled = restoredUser.voiceEnabled;
+                    }
+
+                    this.unlockApp();
+                    return;
+                }
+
+                // 5. Active in-memory session check
                 if (state.auth && state.auth.isAuthenticated && state.auth.user) {
                     this.unlockApp();
                     return;
                 }
 
-                // Default: Clean unauthenticated entry (zero browser storage dependency)
+                // Default: Brand-new device or logged out -> show Login Page
                 state.auth.user = null;
                 state.currentUser = null;
                 state.auth.token = null;
@@ -1804,11 +1992,13 @@
     async function loadSavedState(targetUser = null) {
         const currentUser = targetUser || (state.auth && state.auth.user ? state.auth.user : null);
 
-        // Sidebar recentChats must strictly initialize as an empty array []
+        // Always start workspace on a clean, fresh New Chat (never auto-open an old conversation)
         state.sessions = [];
         state.recentChats = [];
         state.currentSessionId = null;
         setRecentChats([]);
+        setActiveChatId(null);
+        setMessages([]);
 
         // Default intelligence knowledge
         await fetchDefaultKnowledgeFile();
@@ -1820,23 +2010,20 @@
         await checkDatabaseStatus();
 
         if (currentUser && (currentUser.email || currentUser.id)) {
-            // 1. Fetch conversations strictly via GET /api/chats/:email from MongoDB
+            // 1. Fetch all previous conversations from MongoDB (sorted newest-first) for the sidebar
             const fetchedChats = await fetchUserChatsFromMongo(currentUser);
-            state.sessions = Array.isArray(fetchedChats) ? fetchedChats : [];
-            state.recentChats = state.sessions;
-            setRecentChats(state.sessions);
+            const sortedChats = sortSessionsNewestFirst(Array.isArray(fetchedChats) ? fetchedChats : []);
+            state.sessions = sortedChats;
+            state.recentChats = sortedChats;
+            setRecentChats(sortedChats);
 
             // 2. Fetch user preferences strictly from MongoDB
             await syncStateWithMongoDB(currentUser);
 
-            // 3. If conversations exist, select active and fetch full message thread from MongoDB
-            if (state.sessions.length > 0) {
-                state.currentSessionId = state.sessions[0].id;
-                setActiveChatId(state.sessions[0].id);
-                await fetchConversationThreadFromMongo(state.sessions[0].id);
-            } else {
-                createNewSession();
-            }
+            // 3. Enforce fresh New Chat state in the main workspace (Hero Welcome Screen, empty messages)
+            state.currentSessionId = null;
+            setActiveChatId(null);
+            setMessages([]);
         } else {
             // Unauthenticated view: keep screen completely clean
             if (elements.messagesList) elements.messagesList.innerHTML = '';
@@ -1998,27 +2185,21 @@
                 }
             }
 
-            // 2. Fetch remote conversations strictly from MongoDB
-            const userIdentifier = currentUser ? encodeURIComponent(currentUser.email || currentUser.id) : '';
-            const chatsUrl = userIdentifier ? `/api/chats/${userIdentifier}` : '/api/chats';
-            const chatsRes = await fetch(chatsUrl, {
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
-            if (chatsRes.ok) {
-                const cData = await chatsRes.json();
-                const fetchedSessions = cData.conversations || cData.recentChats || cData.sessions || [];
-                if (Array.isArray(fetchedSessions) && fetchedSessions.length > 0) {
-                    state.sessions = fetchedSessions;
-                    state.recentChats = fetchedSessions;
-                    setRecentChats(fetchedSessions);
-                    if (!state.currentSessionId || !fetchedSessions.find(s => s.id === state.currentSessionId)) {
-                        state.currentSessionId = fetchedSessions[0].id;
-                        setActiveChatId(fetchedSessions[0].id);
-                    }
-                    await fetchConversationThreadFromMongo(state.currentSessionId);
-                }
+            // 2. Refresh sidebar list from MongoDB without auto-opening an old conversation
+            const fetchedSessions = await fetchUserChatsFromMongo(currentUser);
+            if (Array.isArray(fetchedSessions)) {
+                const existingMap = new Map(state.sessions.map(s => [s.id, s]));
+                const merged = fetchedSessions.map(remote => {
+                    const local = existingMap.get(remote.id);
+                    return (local && Array.isArray(local.messages) && local.messages.length > 0)
+                        ? Object.assign({}, remote, { messages: local.messages })
+                        : remote;
+                });
+                const sorted = sortSessionsNewestFirst(merged);
+                state.sessions = sorted;
+                state.recentChats = sorted;
+                setRecentChats(sorted);
                 renderHistoryList();
-                renderCurrentChat();
             }
         } catch (err) {
             console.warn('[MongoDB Sync] Notice during state sync:', err.message);
@@ -2107,11 +2288,25 @@
         return state.sessions.find(s => s.id === state.currentSessionId);
     }
 
+    function startFreshNewChat() {
+        state.currentSessionId = null;
+        setActiveChatId(null);
+        setMessages([]);
+        renderHistoryList();
+        renderCurrentChat();
+    }
+
+    if (typeof window !== 'undefined') {
+        window.startFreshNewChat = startFreshNewChat;
+    }
+
     function createNewSession(title = 'New Conversation') {
+        const nowIso = new Date().toISOString();
         const newSession = {
             id: 'sess_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
             title: title,
-            createdAt: new Date().toISOString(),
+            createdAt: nowIso,
+            updatedAt: nowIso,
             messages: []
         };
         state.sessions.unshift(newSession);
@@ -3352,41 +3547,76 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             return;
         }
 
-        state.sessions.forEach(session => {
-            const item = document.createElement('div');
-            item.className = `history-item ${session.id === state.currentSessionId ? 'active' : ''}`;
-            item.innerHTML = `
-                <div class="history-item-left" title="${escapeHtml(session.title)}">
-                    <i data-lucide="message-square"></i>
-                    <span class="history-item-title">${escapeHtml(session.title)}</span>
-                </div>
-                <button class="history-item-delete" title="Delete conversation" data-id="${session.id}">
-                    <i data-lucide="x"></i>
-                </button>
-            `;
+        const orderedSessions = sortSessionsNewestFirst(state.sessions);
+        state.sessions = orderedSessions;
+        state.recentChats = orderedSessions;
 
-            item.querySelector('.history-item-left').addEventListener('click', async () => {
-                if (state.currentSessionId !== session.id) {
-                    stopSpeakingVoice();
-                    playSound('click');
-                    state.currentSessionId = session.id;
-                    setActiveChatId(session.id);
-                    // Fetch full conversation thread directly from MongoDB: GET /api/chats/conversation/:id
-                    await fetchConversationThreadFromMongo(session.id);
-                    saveState();
-                    renderHistoryList();
-                    renderCurrentChat();
-                    closeSidebarOnMobile();
-                }
-            });
+        const now = new Date();
+        const isSameLocalDay = (dateVal) => {
+            if (!dateVal) return false;
+            const d = new Date(dateVal);
+            if (Number.isNaN(d.getTime())) return false;
+            return d.getFullYear() === now.getFullYear()
+                && d.getMonth() === now.getMonth()
+                && d.getDate() === now.getDate();
+        };
 
-            item.querySelector('.history-item-delete').addEventListener('click', (e) => {
-                e.stopPropagation();
-                deleteSession(session.id);
-            });
-
-            elements.historyList.appendChild(item);
+        const todaySessions = [];
+        const previousSessions = [];
+        orderedSessions.forEach(session => {
+            const ts = session.updatedAt || session.createdAt;
+            if (isSameLocalDay(ts)) {
+                todaySessions.push(session);
+            } else {
+                previousSessions.push(session);
+            }
         });
+
+        const appendSessionGroup = (label, sessionsGroup) => {
+            if (!sessionsGroup.length) return;
+            const header = document.createElement('div');
+            header.className = 'history-group-label';
+            header.textContent = label;
+            elements.historyList.appendChild(header);
+
+            sessionsGroup.forEach(session => {
+                const item = document.createElement('div');
+                item.className = `history-item ${session.id === state.currentSessionId ? 'active' : ''}`;
+                item.innerHTML = `
+                    <div class="history-item-left" title="${escapeHtml(session.title || 'Untitled Chat')}">
+                        <i data-lucide="message-square"></i>
+                        <span class="history-item-title">${escapeHtml(session.title || 'Untitled Chat')}</span>
+                    </div>
+                    <button class="history-item-delete" title="Delete conversation" data-id="${session.id}">
+                        <i data-lucide="x"></i>
+                    </button>
+                `;
+
+                item.querySelector('.history-item-left').addEventListener('click', async () => {
+                    if (state.currentSessionId !== session.id) {
+                        stopSpeakingVoice();
+                        playSound('click');
+                        state.currentSessionId = session.id;
+                        setActiveChatId(session.id);
+                        // Fetch full conversation thread directly from MongoDB: GET /api/chats/detail/:id
+                        await fetchConversationThreadFromMongo(session.id);
+                        renderHistoryList();
+                        renderCurrentChat();
+                        closeSidebarOnMobile();
+                    }
+                });
+
+                item.querySelector('.history-item-delete').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteSession(session.id);
+                });
+
+                elements.historyList.appendChild(item);
+            });
+        };
+
+        appendSessionGroup('Today', todaySessions);
+        appendSessionGroup('Previous Days', previousSessions);
 
         if (window.lucide) {
             lucide.createIcons();
@@ -3396,11 +3626,13 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
     function deleteSession(id) {
         playSound('clear');
         state.sessions = state.sessions.filter(s => s.id !== id);
+        state.recentChats = state.sessions;
+        setRecentChats(state.sessions);
+
         if (state.currentSessionId === id) {
-            state.currentSessionId = state.sessions.length ? state.sessions[0].id : null;
-            if (!state.currentSessionId) {
-                createNewSession();
-            }
+            state.currentSessionId = null;
+            setActiveChatId(null);
+            setMessages([]);
         }
         saveState();
         renderHistoryList();
@@ -6206,7 +6438,7 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
 
         let session = getCurrentSession();
         if (!session) {
-            session = createNewSession();
+            session = createNewSession('📊 ' + (cleanTopic.length > 24 ? cleanTopic.substring(0, 24) + '...' : cleanTopic));
         }
 
         const userPrompt = slideCount
@@ -6406,7 +6638,10 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             elements.userInput.focus();
             handleInputChange();
 
-            const session = getCurrentSession();
+            let session = getCurrentSession();
+            if (!session) {
+                session = createNewSession('Presentation Idea');
+            }
             if (session) {
                 const promptMsg = {
                     id: 'msg_' + Date.now(),
@@ -6448,7 +6683,8 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
 
         let session = getCurrentSession();
         if (!session) {
-            session = createNewSession();
+            const initTitle = effectiveText.length > 28 ? effectiveText.substring(0, 28) + '...' : effectiveText;
+            session = createNewSession(initTitle || 'New Conversation');
         }
 
         // Set session title from first message
@@ -7840,8 +8076,9 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         if (!confirm('Are you sure you want to clear all chat history? This cannot be undone.')) return;
         stopSpeakingVoice();
         state.sessions = [];
-        state.currentSessionId = null;
-        createNewSession();
+        state.recentChats = [];
+        setRecentChats([]);
+        startFreshNewChat();
         playSound('clear');
         showToast('All chat history cleared', 'trash-2');
     }
@@ -7906,7 +8143,7 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 e.preventDefault();
                 stopSpeakingVoice();
                 switchWorkspaceView('chat');
-                createNewSession();
+                startFreshNewChat();
                 if (elements.userInput) {
                     elements.userInput.value = '';
                     handleInputChange();
@@ -7922,7 +8159,7 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             elements.newChatBtn.addEventListener('click', () => {
                 stopSpeakingVoice();
                 switchWorkspaceView('chat');
-                createNewSession();
+                startFreshNewChat();
                 if (elements.userInput) {
                     elements.userInput.value = '';
                     handleInputChange();
@@ -9461,19 +9698,57 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             });
         }
 
-        // Real-Time Password Strength Meter
+        // Real-Time Gmail Validation Listeners
+        if (elements.loginEmail) {
+            elements.loginEmail.addEventListener('input', () => {
+                Auth.updateEmailFeedbackUI(elements.loginEmail, elements.loginEmailFeedback, false);
+            });
+            elements.loginEmail.addEventListener('blur', () => {
+                if (elements.loginEmail.value.trim()) {
+                    Auth.updateEmailFeedbackUI(elements.loginEmail, elements.loginEmailFeedback, true);
+                }
+            });
+        }
+        if (elements.signupEmail) {
+            elements.signupEmail.addEventListener('input', () => {
+                Auth.updateEmailFeedbackUI(elements.signupEmail, elements.signupEmailFeedback, false);
+            });
+            elements.signupEmail.addEventListener('blur', () => {
+                if (elements.signupEmail.value.trim()) {
+                    Auth.updateEmailFeedbackUI(elements.signupEmail, elements.signupEmailFeedback, true);
+                }
+            });
+        }
+        if (elements.directFormEmail) {
+            elements.directFormEmail.addEventListener('input', () => {
+                Auth.updateEmailFeedbackUI(elements.directFormEmail, elements.directFormEmailFeedback, false);
+            });
+        }
+
+        // Real-Time Password Strength Meter (Login & Signup)
+        if (elements.loginPassword) {
+            elements.loginPassword.addEventListener('input', () => {
+                Auth.updateStrengthUI(elements.loginPassword.value, 'login');
+            });
+        }
         if (elements.signupPassword) {
             elements.signupPassword.addEventListener('input', () => {
-                Auth.updateStrengthUI(elements.signupPassword.value);
+                Auth.updateStrengthUI(elements.signupPassword.value, 'signup');
             });
         }
 
         // 1-Click Demo Account Quick Fill Button
         if (elements.btnDemoFill) {
             elements.btnDemoFill.addEventListener('click', () => {
-                if (elements.loginEmail) elements.loginEmail.value = 'demo@shiviai.com';
-                if (elements.loginPassword) elements.loginPassword.value = 'Shivi@2026!';
-                Auth.login('demo@shiviai.com', 'Shivi@2026!', true);
+                if (elements.loginEmail) {
+                    elements.loginEmail.value = 'demo.shiviai@gmail.com';
+                    Auth.updateEmailFeedbackUI(elements.loginEmail, elements.loginEmailFeedback, true);
+                }
+                if (elements.loginPassword) {
+                    elements.loginPassword.value = 'Shivi@2026!';
+                    Auth.updateStrengthUI('Shivi@2026!', 'login');
+                }
+                Auth.login('demo.shiviai@gmail.com', 'Shivi@2026!', true);
             });
         }
 
@@ -9526,6 +9801,11 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                     if (!identifier.includes('@')) {
                         email = `${identifier.toLowerCase()}@gmail.com`;
                     }
+                    const gmailCheck = validateGmailAddress(email);
+                    if (!gmailCheck.valid) {
+                        showToast(gmailCheck.message, 'alert');
+                        return;
+                    }
                 }
 
                 Auth.oauthLogin({
@@ -9537,7 +9817,7 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             });
         }
 
-        // Login Form Submit (Universal Access: Accepts ANY email or name dynamically)
+        // Login Form Submit (Strict Gmail + Password Strength Enforcement)
         if (elements.authLoginForm) {
             elements.authLoginForm.addEventListener('submit', (e) => {
                 e.preventDefault();
@@ -9545,8 +9825,24 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 const password = elements.loginPassword ? elements.loginPassword.value : '';
                 const rememberMe = elements.loginRememberMe ? elements.loginRememberMe.checked : true;
 
-                if (!email) {
-                    Auth.showAlert('Please provide your name or email address.', 'error');
+                const gmailCheck = validateGmailAddress(email);
+                if (!gmailCheck.valid) {
+                    Auth.updateEmailFeedbackUI(elements.loginEmail, elements.loginEmailFeedback, true);
+                    Auth.showAlert(gmailCheck.message, 'error');
+                    if (elements.loginEmail) elements.loginEmail.focus();
+                    return;
+                }
+
+                const passCheck = evaluatePasswordStrength(password);
+                if (!password) {
+                    Auth.showAlert('Please enter your password.', 'error');
+                    if (elements.loginPassword) elements.loginPassword.focus();
+                    return;
+                }
+                if (passCheck.level === 'Low') {
+                    Auth.updateStrengthUI(password, 'login');
+                    Auth.showAlert(passCheck.hint || 'Password strength is Low. Please enter a Medium or Strong password.', 'error');
+                    if (elements.loginPassword) elements.loginPassword.focus();
                     return;
                 }
 
@@ -9554,7 +9850,7 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             });
         }
 
-        // Signup Form Submit
+        // Signup Form Submit (Strict Gmail + Password Strength Enforcement)
         if (elements.authSignupForm) {
             elements.authSignupForm.addEventListener('submit', (e) => {
                 e.preventDefault();
@@ -9568,12 +9864,18 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                     Auth.showAlert('Please fill in all required fields.', 'error');
                     return;
                 }
-                if (!email.includes('@') || !email.includes('.')) {
-                    Auth.showAlert('Please enter a valid email address.', 'error');
+                const gmailCheck = validateGmailAddress(email);
+                if (!gmailCheck.valid) {
+                    Auth.updateEmailFeedbackUI(elements.signupEmail, elements.signupEmailFeedback, true);
+                    Auth.showAlert(gmailCheck.message, 'error');
+                    if (elements.signupEmail) elements.signupEmail.focus();
                     return;
                 }
-                if (password.length < 8) {
-                    Auth.showAlert('Password must contain at least 8 characters.', 'error');
+                const passCheck = evaluatePasswordStrength(password);
+                if (passCheck.level === 'Low') {
+                    Auth.updateStrengthUI(password, 'signup');
+                    Auth.showAlert(passCheck.hint || 'Password strength is Low. Use at least 8 characters with numbers & symbols.', 'error');
+                    if (elements.signupPassword) elements.signupPassword.focus();
                     return;
                 }
                 if (password !== confirmPassword) {
@@ -9594,8 +9896,9 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             elements.authForgotForm.addEventListener('submit', (e) => {
                 e.preventDefault();
                 const email = elements.forgotEmail ? elements.forgotEmail.value.trim() : '';
-                if (!email || !email.includes('@')) {
-                    Auth.showAlert('Please provide a valid email address.', 'error');
+                const gmailCheck = validateGmailAddress(email);
+                if (!gmailCheck.valid) {
+                    Auth.showAlert(gmailCheck.message, 'error');
                     return;
                 }
                 Auth.forgotPassword(email);

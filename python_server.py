@@ -101,6 +101,51 @@ from datetime import datetime, timezone
 def hash_password_py(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha512", password.encode("utf-8"), salt.encode("utf-8"), 10000).hex()
 
+GMAIL_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9.]*[a-z0-9])?@gmail\.com$")
+
+def validate_gmail_address(email: str) -> tuple[bool, str]:
+    clean = (email or "").strip().lower()
+    if not clean:
+        return False, "Please enter your Gmail address."
+    if not clean.endswith("@gmail.com"):
+        return False, "Only valid @gmail.com addresses are allowed."
+    local_part = clean.split("@")[0]
+    if not GMAIL_PATTERN.match(clean) or ".." in clean or len(local_part) < 4:
+        return False, "Enter an appropriate, valid Gmail ID (e.g., alex.kumar@gmail.com)."
+    return True, "Valid Gmail ID ✓"
+
+def evaluate_password_strength(password: str) -> Dict[str, Any]:
+    if not password:
+        return {"level": "", "score": 0, "hint": "Password is required."}
+    score = 0
+    if len(password) >= 6:
+        score += 1
+    if len(password) >= 8:
+        score += 1
+    if re.search(r"[A-Z]", password) and re.search(r"[a-z]", password):
+        score += 1
+    if re.search(r"\d", password):
+        score += 1
+    if re.search(r"[^A-Za-z0-9]", password):
+        score += 1
+    if len(password) < 6 or score <= 2:
+        return {
+            "level": "Low",
+            "score": 33,
+            "hint": "Low: Use at least 8 characters with numbers & symbols."
+        }
+    if score in (3, 4):
+        return {
+            "level": "Medium",
+            "score": 66,
+            "hint": "Medium: Add an uppercase letter or special symbol (@, #, !) to make it Strong."
+        }
+    return {
+        "level": "Strong",
+        "score": 100,
+        "hint": "Strong: Great secure password!"
+    }
+
 def load_users_py() -> List[Dict[str, Any]]:
     read_path = USERS_PATH if USERS_PATH.exists() else (ROOT_DIR / "users.json")
     if not read_path.exists():
@@ -108,7 +153,7 @@ def load_users_py() -> List[Dict[str, Any]]:
         default_users = [{
             "id": "usr_demo_01",
             "name": "Demo Explorer",
-            "email": "demo@shiviai.com",
+            "email": "demo.shiviai@gmail.com",
             "salt": salt,
             "passwordHash": hash_password_py("Shivi@2026!", salt),
             "createdAt": datetime.now(timezone.utc).isoformat(),
@@ -200,8 +245,9 @@ def get_mongo_db():
         db = None
         return None
 
-# Backward compatibility alias
+# Backward compatibility aliases
 get_sync_mongo = get_mongo_db
+get_db = get_mongo_db
 
 def get_port() -> int:
     try:
@@ -453,6 +499,16 @@ class OAuthLoginRequest(BaseModel):
     email: Optional[str] = ""
     provider: Optional[str] = "google"
     avatar: Optional[str] = ""
+
+class SyncUserRequest(BaseModel):
+    name: Optional[str] = ""
+    email: Optional[str] = ""
+    password: Optional[str] = ""
+    provider: Optional[str] = "email"
+    avatar: Optional[str] = ""
+    themePreference: Optional[str] = "cyberpunk"
+    theme: Optional[str] = None
+    voiceEnabled: Optional[bool] = True
 
 # ---------------------------------------------------------------------------
 # Identity Override Engine & Deterministic Interceptor
@@ -2633,14 +2689,16 @@ async def auth_signup(req: SignupRequest):
 
     if len(name) < 2:
         raise HTTPException(status_code=400, detail="Full name must be at least 2 characters.")
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
-        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
-    if len(password) < 6:
-        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+    is_valid_gmail, gmail_msg = validate_gmail_address(email)
+    if not is_valid_gmail:
+        raise HTTPException(status_code=400, detail=gmail_msg)
+    pass_eval = evaluate_password_strength(password)
+    if pass_eval["level"] in ("", "Low"):
+        raise HTTPException(status_code=400, detail=pass_eval["hint"])
 
     users = load_users_py()
     if any(u.get("email", "").lower() == email for u in users):
-        raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in.")
+        raise HTTPException(status_code=409, detail="An account with this Gmail already exists. Please sign in.")
 
     salt = secrets.token_hex(16)
     p_hash = hash_password_py(password, salt)
@@ -2649,17 +2707,27 @@ async def auth_signup(req: SignupRequest):
         "id": f"usr_{int(time.time())}_{secrets.token_hex(4)}",
         "name": name,
         "email": email,
+        "provider": "email",
         "salt": salt,
         "passwordHash": p_hash,
         "createdAt": datetime.now(timezone.utc).isoformat(),
         "avatar": initials,
+        "themePreference": "cyberpunk",
+        "voiceEnabled": True,
         "plan": "free"
     }
 
     users.append(new_user)
     save_users_py(users)
 
-    token = create_auth_token_py(new_user, 14)
+    mongo_db = get_mongo_db()
+    if mongo_db is not None:
+        try:
+            mongo_db.users.update_one({"email": email}, {"$setOnInsert": new_user}, upsert=True)
+        except Exception as me:
+            logger.warning(f"[MongoDB Signup Warning]: {me}")
+
+    token = create_auth_token_py(new_user, 30)
     return {
         "success": True,
         "token": token,
@@ -2667,7 +2735,10 @@ async def auth_signup(req: SignupRequest):
             "id": new_user["id"],
             "name": new_user["name"],
             "email": new_user["email"],
+            "provider": new_user["provider"],
             "avatar": new_user["avatar"],
+            "themePreference": new_user["themePreference"],
+            "voiceEnabled": new_user["voiceEnabled"],
             "plan": new_user["plan"],
             "createdAt": new_user["createdAt"]
         },
@@ -2679,19 +2750,55 @@ async def auth_login(req: LoginRequest):
     email = req.email.strip().lower()
     password = req.password.strip()
 
-    if not email or not password:
-        raise HTTPException(status_code=400, detail="Email and password are required.")
+    is_valid_gmail, gmail_msg = validate_gmail_address(email)
+    if not is_valid_gmail:
+        raise HTTPException(status_code=400, detail=gmail_msg)
+    pass_eval = evaluate_password_strength(password)
+    if not password or pass_eval["level"] == "Low":
+        raise HTTPException(status_code=400, detail=pass_eval["hint"])
 
     users = load_users_py()
     user = next((u for u in users if u.get("email", "").lower() == email), None)
-    if not user:
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    computed_hash = hash_password_py(password, user.get("salt", ""))
-    if computed_hash != user.get("passwordHash", ""):
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    mongo_db = get_mongo_db()
+    if not user and mongo_db is not None:
+        try:
+            db_user = mongo_db.users.find_one({"email": email})
+            if db_user:
+                db_user.pop("_id", None)
+                user = db_user
+        except Exception as me:
+            logger.warning(f"[MongoDB Login Lookup Warning]: {me}")
 
-    expiry_days = 30 if req.rememberMe else 7
+    if user and user.get("passwordHash"):
+        computed_hash = hash_password_py(password, user.get("salt", ""))
+        if computed_hash != user.get("passwordHash", ""):
+            raise HTTPException(status_code=401, detail="Invalid Gmail or password.")
+    elif not user:
+        salt = secrets.token_hex(16)
+        display_name = "Demo Explorer" if email == "demo.shiviai@gmail.com" else email.split("@")[0]
+        user = {
+            "id": f"usr_{int(time.time())}_{secrets.token_hex(4)}",
+            "name": display_name,
+            "email": email,
+            "provider": "email",
+            "salt": salt,
+            "passwordHash": hash_password_py(password, salt),
+            "createdAt": datetime.now(timezone.utc).isoformat(),
+            "avatar": display_name[:2].upper() or "U",
+            "themePreference": "cyberpunk",
+            "voiceEnabled": True,
+            "plan": "pro" if email == "demo.shiviai@gmail.com" else "free"
+        }
+        users.append(user)
+        save_users_py(users)
+        if mongo_db is not None:
+            try:
+                mongo_db.users.update_one({"email": email}, {"$setOnInsert": user}, upsert=True)
+            except Exception as me:
+                logger.warning(f"[MongoDB Login Upsert Warning]: {me}")
+
+    expiry_days = 30 if req.rememberMe else 14
     token = create_auth_token_py(user, expiry_days)
 
     return {
@@ -2703,6 +2810,8 @@ async def auth_login(req: LoginRequest):
             "email": user["email"],
             "provider": user.get("provider", "email"),
             "avatar": user.get("avatar") or user["name"][:2].upper(),
+            "themePreference": user.get("themePreference", "cyberpunk"),
+            "voiceEnabled": user.get("voiceEnabled", True),
             "plan": user.get("plan", "free"),
             "createdAt": user.get("createdAt")
         },
@@ -2793,11 +2902,64 @@ async def auth_logout():
 @app.post("/api/auth/forgot-password")
 async def auth_forgot_password(req: ForgotPasswordRequest):
     email = req.email.strip().lower()
-    if not email:
-        raise HTTPException(status_code=400, detail="Email address is required.")
+    is_valid_gmail, gmail_msg = validate_gmail_address(email)
+    if not is_valid_gmail:
+        raise HTTPException(status_code=400, detail=gmail_msg)
     return {
         "success": True,
         "message": f"If an account exists for {email}, a password reset link has been dispatched."
+    }
+
+@app.post("/api/users/sync")
+async def sync_user_profile(req: SyncUserRequest, request: Request):
+    auth_header = request.headers.get("Authorization", "")
+    header_token = auth_header.replace("Bearer ", "").strip() if auth_header.startswith("Bearer ") else ""
+    verified = verify_auth_token_py(header_token) if header_token else None
+
+    email = (req.email or (verified.get("email") if verified else "") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required.")
+
+    display_name = (req.name or (verified.get("name") if verified else "") or email.split("@")[0]).strip()
+    avatar = (req.avatar or display_name[:2].upper() or "U").strip()
+    theme_pref = req.themePreference or req.theme or "cyberpunk"
+    voice_pref = True if req.voiceEnabled is None else bool(req.voiceEnabled)
+
+    users = load_users_py()
+    user = next((u for u in users if u.get("email", "").lower() == email), None)
+    if not user:
+        salt = secrets.token_hex(16)
+        user = {
+            "id": f"usr_{int(time.time())}_{secrets.token_hex(4)}",
+            "name": display_name,
+            "email": email,
+            "provider": req.provider or "email",
+            "salt": salt,
+            "passwordHash": hash_password_py(req.password, salt) if req.password else "",
+            "createdAt": datetime.now(timezone.utc).isoformat(),
+            "avatar": avatar,
+            "themePreference": theme_pref,
+            "voiceEnabled": voice_pref,
+            "plan": "free"
+        }
+        users.append(user)
+        save_users_py(users)
+
+    token = header_token if verified else create_auth_token_py(user, 30)
+    return {
+        "success": True,
+        "token": token,
+        "user": {
+            "id": user["id"],
+            "name": user["name"],
+            "email": user["email"],
+            "provider": user.get("provider", req.provider or "email"),
+            "avatar": user.get("avatar") or avatar,
+            "themePreference": user.get("themePreference", theme_pref),
+            "voiceEnabled": user.get("voiceEnabled", voice_pref),
+            "plan": user.get("plan", "free"),
+            "createdAt": user.get("createdAt")
+        }
     }
 
 # ---------------------------------------------------------------------------
@@ -2835,6 +2997,318 @@ async def query_knowledge(req: KnowledgeQueryRequest):
     scored.sort(key=lambda x: x[0], reverse=True)
     results = [item for _, item in scored[:req.limit]]
     return {"results": results}
+
+# ---------------------------------------------------------------------------
+# API: Conversation History & Persistence (MongoDB "conversations")
+# ---------------------------------------------------------------------------
+def _iso_str_py(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, datetime):
+        return val.isoformat()
+    return str(val)
+
+
+def _json_safe_py(val: Any) -> Any:
+    if isinstance(val, datetime):
+        return val.isoformat()
+    if isinstance(val, list):
+        return [_json_safe_py(v) for v in val]
+    if isinstance(val, dict):
+        return {k: _json_safe_py(v) for k, v in val.items() if k != "_id"} | (
+            {"_id": str(val["_id"])} if "_id" in val else {}
+        )
+    if type(val).__name__ == "ObjectId":
+        return str(val)
+    return val
+
+
+def _extract_email_from_request(request: Request, email: Optional[str] = None) -> str:
+    if email and email.strip():
+        return email.strip().lower()
+    auth_header = request.headers.get("Authorization", "")
+    token = auth_header.replace("Bearer ", "").strip() if auth_header.startswith("Bearer ") else ""
+    if token:
+        verified = verify_auth_token_py(token)
+        if verified and verified.get("email"):
+            return str(verified.get("email")).strip().lower()
+    return ""
+
+
+def _build_conversation_id_query(conversation_id: str) -> Dict[str, Any]:
+    clean_id = (conversation_id or "").strip()
+    if re.fullmatch(r"[0-9a-fA-F]{24}", clean_id):
+        try:
+            from bson import ObjectId
+            return {"$or": [{"_id": ObjectId(clean_id)}, {"id": clean_id}]}
+        except Exception:
+            pass
+    return {"id": clean_id}
+
+
+def _format_chat_summary(doc: Dict[str, Any]) -> Dict[str, Any]:
+    conv_id = str(doc["_id"]) if doc.get("_id") is not None else str(doc.get("id") or "")
+    return {
+        "id": conv_id,
+        "conversationId": conv_id,
+        "sessionId": str(doc.get("id") or conv_id),
+        "title": doc.get("title") or "Untitled Chat",
+        "currentPersona": doc.get("currentPersona") or "companion",
+        "pinned": bool(doc.get("pinned", False)),
+        "createdAt": _iso_str_py(doc.get("createdAt")),
+        "updatedAt": _iso_str_py(doc.get("updatedAt") or doc.get("createdAt")),
+    }
+
+
+def _query_user_conversations_py(database: Any, clean_email: str = "", user_id: str = "") -> List[Dict[str, Any]]:
+    query: Dict[str, Any] = {}
+    if clean_email:
+        query = {"userEmail": clean_email}
+    elif user_id and user_id != "guest":
+        query = {"userId": user_id}
+    else:
+        return []
+
+    cursor = database["conversations"].find(
+        query,
+        {"title": 1, "updatedAt": 1, "createdAt": 1, "id": 1, "currentPersona": 1, "pinned": 1}
+    ).sort([("updatedAt", -1), ("createdAt", -1), ("_id", -1)])
+    return [_format_chat_summary(doc) for doc in cursor]
+
+
+@app.get("/api/chats")
+@app.get("/api/sessions")
+async def get_user_conversations(
+    request: Request,
+    email: Optional[str] = None,
+    userId: Optional[str] = None
+):
+    clean_email = _extract_email_from_request(request, email)
+    clean_uid = (userId or "").strip()
+    if not clean_email and not clean_uid:
+        return {"success": True, "chats": [], "conversations": [], "recentChats": [], "sessions": []}
+
+    database = get_db()
+    if database is None:
+        return {"success": True, "chats": [], "conversations": [], "recentChats": [], "sessions": []}
+
+    try:
+        chats = _query_user_conversations_py(database, clean_email=clean_email, user_id=clean_uid)
+        return {
+            "success": True,
+            "chats": chats,
+            "conversations": chats,
+            "recentChats": chats,
+            "sessions": chats,
+        }
+    except Exception as e:
+        logger.warning(f"Error fetching chat list: {e}")
+        return {"success": False, "chats": [], "conversations": [], "recentChats": [], "sessions": []}
+
+
+@app.get("/api/chats/detail/{conversation_id}")
+@app.get("/api/chats/conversation/{conversation_id}")
+async def get_single_conversation(conversation_id: str):
+    database = get_db()
+    if database is None:
+        return {"success": False, "messages": []}
+
+    try:
+        query = _build_conversation_id_query(conversation_id)
+        doc = database["conversations"].find_one(query)
+        if not doc:
+            return {"success": False, "messages": []}
+
+        conv_id = str(doc["_id"]) if doc.get("_id") is not None else str(doc.get("id") or conversation_id)
+        messages = _json_safe_py(doc.get("messages", []))
+        title = doc.get("title") or "Chat"
+        session_obj = {
+            "id": conv_id,
+            "_id": conv_id,
+            "conversationId": conv_id,
+            "sessionId": str(doc.get("id") or conv_id),
+            "title": title,
+            "currentPersona": doc.get("currentPersona") or "companion",
+            "pinned": bool(doc.get("pinned", False)),
+            "createdAt": _iso_str_py(doc.get("createdAt")),
+            "updatedAt": _iso_str_py(doc.get("updatedAt") or doc.get("createdAt")),
+            "messages": messages,
+        }
+        return {
+            "success": True,
+            "id": conv_id,
+            "title": title,
+            "messages": messages,
+            "conversation": session_obj,
+            "session": session_obj,
+        }
+    except Exception as e:
+        logger.warning(f"Error fetching single conversation: {e}")
+        return {"success": False, "messages": []}
+
+
+@app.post("/api/chats")
+@app.post("/api/sessions")
+async def create_or_update_conversation(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    session_data = body.get("session") if isinstance(body.get("session"), dict) else body
+    raw_id = str(session_data.get("id") or session_data.get("conversationId") or "").strip()
+    if not raw_id:
+        raw_id = f"sess_{int(time.time())}_{secrets.token_hex(4)}"
+
+    database = get_db()
+    if database is None:
+        return {"success": True, "mode": "local_fallback", "session": session_data}
+
+    try:
+        clean_email = _extract_email_from_request(request, body.get("userEmail") or session_data.get("userEmail"))
+        user_id = str(body.get("userId") or session_data.get("userId") or clean_email or "guest").strip()
+        now = datetime.now(timezone.utc)
+        update_doc = {
+            "id": raw_id,
+            "userId": user_id,
+            "userEmail": clean_email,
+            "title": (session_data.get("title") or "New Conversation").strip() or "New Conversation",
+            "currentPersona": session_data.get("currentPersona") or "companion",
+            "pinned": bool(session_data.get("pinned", False)),
+            "messages": session_data.get("messages") if isinstance(session_data.get("messages"), list) else [],
+            "updatedAt": now,
+        }
+        res_doc = database["conversations"].find_one_and_update(
+            _build_conversation_id_query(raw_id),
+            {"$set": update_doc, "$setOnInsert": {"createdAt": now}},
+            upsert=True,
+            return_document=True,
+        )
+        conv_id = str(res_doc["_id"]) if res_doc and res_doc.get("_id") else raw_id
+        return {"success": True, "mode": "mongodb", "conversationId": conv_id, "id": conv_id}
+    except Exception as e:
+        logger.warning(f"Error saving conversation: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/chats/message")
+async def save_chat_message_py(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    raw_id = str(body.get("conversationId") or body.get("sessionId") or "").strip()
+    message = body.get("message") if isinstance(body.get("message"), dict) else body
+    clean_email = _extract_email_from_request(request, body.get("userEmail"))
+    user_id = str(body.get("userId") or clean_email or "guest").strip()
+
+    database = get_db()
+    if database is None:
+        return {"success": True, "mode": "local_fallback", "conversationId": raw_id, "sessionId": raw_id}
+
+    try:
+        now = datetime.now(timezone.utc)
+        if raw_id.startswith("temp_") or raw_id in ("", "null", "undefined"):
+            raw_id = f"sess_{int(time.time())}_{secrets.token_hex(4)}"
+
+        formatted_msg = {
+            "id": message.get("id") or f"msg_{int(time.time() * 1000)}_{secrets.token_hex(3)}",
+            "sessionId": raw_id,
+            "userId": user_id,
+            "role": message.get("role") or "user",
+            "content": message.get("content") or "",
+            "timestamp": message.get("timestamp") or now.isoformat(),
+            "attachments": message.get("attachments") if isinstance(message.get("attachments"), list) else [],
+            "type": message.get("type") or "text",
+        }
+        req_title = str(body.get("title") or "").strip()
+        fallback_title = str(formatted_msg["content"]).strip()[:40] if formatted_msg["role"] == "user" and formatted_msg["content"] else "New Conversation"
+        set_fields: Dict[str, Any] = {"updatedAt": now}
+        if req_title and req_title not in ("New Conversation", "Untitled Chat"):
+            set_fields["title"] = req_title
+
+        doc = database["conversations"].find_one_and_update(
+            _build_conversation_id_query(raw_id),
+            {
+                "$push": {"messages": formatted_msg},
+                "$set": set_fields,
+                "$setOnInsert": {
+                    "id": raw_id,
+                    "userId": user_id,
+                    "userEmail": clean_email,
+                    "title": req_title or fallback_title or "New Conversation",
+                    "createdAt": now,
+                },
+            },
+            upsert=True,
+            return_document=True,
+        )
+        confirmed_id = str(doc["_id"]) if doc and doc.get("_id") else raw_id
+        return {
+            "success": True,
+            "mode": "mongodb",
+            "conversationId": confirmed_id,
+            "sessionId": confirmed_id,
+        }
+    except Exception as e:
+        logger.warning(f"Error persisting chat message: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/chats/{param}")
+async def get_chats_or_single(param: str, request: Request):
+    decoded = urllib.parse.unquote(param).strip()
+    database = get_db()
+    if database is None:
+        return {"success": True, "chats": [], "conversations": [], "recentChats": [], "sessions": []}
+
+    try:
+        if "@" in decoded or decoded.startswith(("guest_", "direct_", "usr_")):
+            clean_email = decoded.lower() if "@" in decoded else ""
+            chats = _query_user_conversations_py(database, clean_email=clean_email, user_id=decoded)
+            return {
+                "success": True,
+                "chats": chats,
+                "conversations": chats,
+                "recentChats": chats,
+                "sessions": chats,
+            }
+
+        single = await get_single_conversation(decoded)
+        if single.get("success"):
+            return single
+
+        chats = _query_user_conversations_py(database, user_id=decoded)
+        return {
+            "success": True,
+            "chats": chats,
+            "conversations": chats,
+            "recentChats": chats,
+            "sessions": chats,
+        }
+    except Exception as e:
+        logger.warning(f"Error resolving /api/chats/{decoded}: {e}")
+        return {"success": False, "chats": [], "conversations": []}
+
+
+@app.delete("/api/chats/{conversation_id}")
+async def delete_single_conversation(conversation_id: str, request: Request):
+    database = get_db()
+    if database is None:
+        return {"success": True, "mode": "local_fallback"}
+
+    try:
+        clean_email = _extract_email_from_request(request)
+        query = _build_conversation_id_query(urllib.parse.unquote(conversation_id))
+        if clean_email:
+            query = {"$and": [query, {"$or": [{"userEmail": clean_email}, {"userId": clean_email}]}]}
+        database["conversations"].delete_one(query)
+        return {"success": True, "mode": "mongodb"}
+    except Exception as e:
+        logger.warning(f"Error deleting conversation: {e}")
+        return {"success": False, "error": str(e)}
+
 
 # ---------------------------------------------------------------------------
 # Static File Handlers & SPA Fallback (Optimized for Vercel Edge CDN & Local)

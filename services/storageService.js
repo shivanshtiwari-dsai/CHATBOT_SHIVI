@@ -365,29 +365,34 @@ async function getUserSessions(userId, userEmail = '') {
             }
 
             const sessions = await ChatSession.find(query).sort({ updatedAt: -1 }).lean();
-            const mapped = sessions.map(s => ({
-                id: s.id,
-                conversationId: s.id,
-                title: s.title || 'Untitled Conversation',
-                currentPersona: s.currentPersona || 'companion',
-                pinned: !!s.pinned,
-                createdAt: s.createdAt,
-                updatedAt: s.updatedAt,
-                messageCount: s.messages ? s.messages.length : 0,
-                messages: (s.messages || []).map(m => ({
-                    id: m.id,
-                    role: m.role,
-                    content: m.content,
-                    timestamp: m.timestamp,
-                    createdAt: m.createdAt,
-                    type: m.type,
-                    deck: m.deck,
-                    imageUrl: m.imageUrl
-                }))
-            }));
+            const mapped = sessions.map(s => {
+                const resolvedId = s.id || (s._id ? s._id.toString() : '');
+                return {
+                    id: resolvedId,
+                    _id: s._id ? s._id.toString() : undefined,
+                    conversationId: resolvedId,
+                    title: s.title || 'Untitled Conversation',
+                    currentPersona: s.currentPersona || 'companion',
+                    pinned: !!s.pinned,
+                    createdAt: s.createdAt,
+                    updatedAt: s.updatedAt || s.createdAt,
+                    messageCount: s.messages ? s.messages.length : 0,
+                    messages: (s.messages || []).map(m => ({
+                        id: m.id,
+                        role: m.role,
+                        content: m.content,
+                        timestamp: m.timestamp,
+                        createdAt: m.createdAt,
+                        type: m.type,
+                        deck: m.deck,
+                        imageUrl: m.imageUrl
+                    }))
+                };
+            });
 
             return {
                 success: true,
+                chats: mapped,
                 conversations: mapped,
                 recentChats: mapped,
                 sessions: mapped
@@ -397,12 +402,13 @@ async function getUserSessions(userId, userEmail = '') {
         }
     }
 
-    return {
-        success: true,
-        conversations: [],
-        recentChats: [],
-        sessions: []
-    };
+        return {
+            success: true,
+            chats: [],
+            conversations: [],
+            recentChats: [],
+            sessions: []
+        };
 }
 
 async function getSessionById(sessionId) {
@@ -455,7 +461,12 @@ async function saveOrUpdateSession(sessionData, userId = 'guest', userEmail = ''
 
     if (isMongoConnected()) {
         try {
-            const filter = { id: sessionData.id };
+            const cleanId = String(sessionData.id).trim();
+            const isHex24 = /^[0-9a-fA-F]{24}$/.test(cleanId);
+            const isObjId = isHex24 && mongoose.Types.ObjectId.isValid(cleanId);
+            const filter = isObjId
+                ? { $or: [{ _id: new mongoose.Types.ObjectId(cleanId) }, { id: cleanId }] }
+                : { id: cleanId };
             const update = {
                 id: sessionData.id,
                 userId: userId || sessionData.userId || 'guest',
@@ -490,7 +501,7 @@ async function saveOrUpdateSession(sessionData, userId = 'guest', userEmail = ''
     };
 }
 
-async function appendMessageToSession(sessionId, message, userId = 'guest', userEmail = '') {
+async function appendMessageToSession(sessionId, message, userId = 'guest', userEmail = '', title = '') {
     if (!sessionId || !message) return { success: false, error: 'sessionId and message are required.' };
 
     let effectiveUserId = 'guest';
@@ -545,16 +556,21 @@ async function appendMessageToSession(sessionId, message, userId = 'guest', user
             };
 
             const ConvModel = Conversation || ChatSession;
+            const cleanTitle = (title || '').trim();
+            const setFields = { updatedAt: new Date() };
+            if (cleanTitle && cleanTitle !== 'New Conversation' && cleanTitle !== 'Untitled Chat') {
+                setFields.title = cleanTitle;
+            }
             const updatedSession = await ConvModel.findOneAndUpdate(
                 filter,
                 {
                     $push: { messages: formattedMsg },
-                    $set: { updatedAt: new Date() },
+                    $set: setFields,
                     $setOnInsert: {
                         id: cleanId.startsWith('temp_') ? ('sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7)) : cleanId,
                         userId: effectiveUserId,
                         userEmail: effectiveEmail,
-                        title: message.role === 'user' && message.content ? String(message.content).slice(0, 35) : 'New Conversation'
+                        title: cleanTitle || (message.role === 'user' && message.content ? String(message.content).slice(0, 35) : 'New Conversation')
                     }
                 },
                 { upsert: true, returnDocument: 'after' }
@@ -781,10 +797,15 @@ async function deleteUserSession(sessionId, userId = null) {
 
     if (isMongoConnected()) {
         try {
-            const query = { id: sessionId };
-            if (userId && userId !== 'guest') {
-                query.$or = [{ userId: userId }, { userEmail: String(userId).toLowerCase() }];
-            }
+            const cleanId = String(sessionId).trim();
+            const isHex24 = /^[0-9a-fA-F]{24}$/.test(cleanId);
+            const isObjId = isHex24 && mongoose.Types.ObjectId.isValid(cleanId);
+            const idFilter = isObjId
+                ? { $or: [{ _id: new mongoose.Types.ObjectId(cleanId) }, { id: cleanId }] }
+                : { id: cleanId };
+            const query = (userId && userId !== 'guest')
+                ? { $and: [idFilter, { $or: [{ userId: userId }, { userEmail: String(userId).toLowerCase() }] }] }
+                : idFilter;
             await ChatSession.deleteOne(query);
             return { success: true, mode: 'mongodb' };
         } catch (err) {

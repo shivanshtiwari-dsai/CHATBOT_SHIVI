@@ -7772,12 +7772,81 @@ button {
     height: 16px;
 }
 
-/* Password Strength Indicator */
-.pass-strength-container {
+/* Inline Gmail Validation Feedback */
+.auth-field-feedback {
     margin-top: 6px;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    min-height: 0;
+    transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.auth-field-feedback.is-valid {
+    color: #10b981;
+    font-weight: 500;
+}
+
+.auth-field-feedback.is-invalid {
+    color: #ef4444;
+    font-weight: 500;
+}
+
+.auth-input-wrapper input.is-valid {
+    border-color: rgba(16, 185, 129, 0.7) !important;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.14);
+}
+
+.auth-input-wrapper input.is-invalid {
+    border-color: rgba(239, 68, 68, 0.75) !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
+}
+
+/* Password Strength Indicator (Low / Medium / Strong) */
+.pass-strength-container {
+    margin-top: 8px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
+}
+
+.pass-strength-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.pass-strength-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.28s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.28s ease;
+}
+
+.pass-strength-meta {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.pass-strength-badge {
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.pass-strength-hint {
+    color: #94a3b8;
+    text-align: right;
+    flex: 1;
 }
 
 .pass-strength-bars {
@@ -9846,9 +9915,20 @@ button {
 }
 
 @keyframes sendBtnPulse {
-    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
-    70% { transform: scale(1.04); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-    100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    0% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+    }
+
+    70% {
+        transform: scale(1.04);
+        box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+    }
+
+    100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    }
 }
 
 /* Responsive adjustments */
@@ -9925,4 +10005,19 @@ button {
     overflow-x: auto;
     overflow-y: hidden;
     padding: 4px 0;
+}
+
+
+/* Sidebar Conversation Date Group Headings (Today / Previous Days) */
+.history-group-label {
+    padding: 10px 10px 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.history-group-label:first-child {
+    padding-top: 2px;
 }

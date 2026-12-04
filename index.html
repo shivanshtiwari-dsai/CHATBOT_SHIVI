@@ -1,49 +1,75 @@
 <!DOCTYPE html>
 <html lang="en" class="dark" data-theme="cyberpunk" data-font="poppins">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Shivi AI — Next-Gen Intelligent Assistant</title>
-    <meta name="description" content="Experience Shivi AI, an ultra-fast, intelligent, and responsive AI companion crafted with modern aesthetics.">
+    <meta name="description"
+        content="Experience Shivi AI, an ultra-fast, intelligent, and responsive AI companion crafted with modern aesthetics.">
 
-    <!-- Pure MongoDB Storage Architecture: One-Time Client Storage Purge & Clean Startup Guard -->
+    <!-- Persistent Single-Login Per Device Startup Guard -->
     <script>
-        (function() {
+        (function () {
             try {
-                // Purge all legacy client-side stored chats and user data
-                Object.keys(localStorage).forEach(function(key) {
-                    if (key.startsWith('shivi_') || key.includes('chat') || key.includes('messages') || key.includes('user') || key.includes('token') || key.includes('auth') || key === 'theme' || key === 'color-mode') {
-                        localStorage.removeItem(key);
-                    }
-                });
-                sessionStorage.clear();
-
-                // Pure MongoDB Architecture: Always start clean in default cyberpunk theme
+                var hasActiveSession = false;
                 var theme = 'cyberpunk';
-                document.documentElement.classList.add('dark', 'theme-dark', 'unauthenticated');
+                var rawSession = localStorage.getItem('shiviai_active_session');
+                if (rawSession) {
+                    try {
+                        var parsedSession = JSON.parse(rawSession);
+                        if (parsedSession && parsedSession.user && parsedSession.token) {
+                            if (!parsedSession.expiresAt || Date.now() < parsedSession.expiresAt) {
+                                hasActiveSession = true;
+                                if (parsedSession.user.themePreference) {
+                                    theme = parsedSession.user.themePreference;
+                                }
+                            } else {
+                                localStorage.removeItem('shiviai_active_session');
+                            }
+                        }
+                    } catch (parseErr) {
+                        localStorage.removeItem('shiviai_active_session');
+                    }
+                }
+
+                document.documentElement.classList.add('dark', 'theme-dark');
+                if (!hasActiveSession) {
+                    document.documentElement.classList.add('unauthenticated');
+                } else {
+                    document.documentElement.classList.remove('unauthenticated');
+                }
                 document.documentElement.setAttribute('data-theme', theme);
                 if (document.body) {
                     document.body.classList.add('dark', 'theme-dark');
+                    if (!hasActiveSession) {
+                        document.body.classList.add('unauthenticated');
+                    } else {
+                        document.body.classList.remove('unauthenticated');
+                    }
                     document.body.setAttribute('data-theme', theme);
                 }
-            } catch(e) {}
+            } catch (e) { }
         })();
     </script>
-    
+
     <!-- Google Fonts: Poppins, Outfit, Space Grotesk, Inter, Plus Jakarta Sans, JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
     <!-- KaTeX for Beautiful LaTeX Math Formula Rendering ($...$ and $$...$$) -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-    
+
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body class="dark" data-theme="cyberpunk">
     <!-- Background Ambient Glow -->
     <div class="ambient-glow glow-1"></div>
@@ -123,7 +149,8 @@
                 <button class="sidebar-theme-btn" id="sidebarThemeBtn" title="Switch Theme">
                     <i data-lucide="palette"></i>
                 </button>
-                <button class="sidebar-logout-btn logout-action" id="sidebarLogoutBtn" title="Log Out" onclick="window.handleLogout(event)">
+                <button class="sidebar-logout-btn logout-action" id="sidebarLogoutBtn" title="Log Out"
+                    onclick="window.handleLogout(event)">
                     <i data-lucide="log-out" id="sidebarLogoutIcon"></i>
                 </button>
 
@@ -148,7 +175,8 @@
                     </div>
                     <!-- Sleek Persona / Mode Dropdown in Header -->
                     <div class="header-persona-dropdown-wrapper" id="headerPersonaWrapper">
-                        <button type="button" class="header-persona-pill" id="headerPersonaPill" title="Operating Mode: Click to switch persona">
+                        <button type="button" class="header-persona-pill" id="headerPersonaPill"
+                            title="Operating Mode: Click to switch persona">
                             <span class="persona-status-dot"></span>
                             <span class="persona-badge-text" id="currentPersonaBadge">Mode: Friendly Companion</span>
                             <i data-lucide="chevron-down" class="pill-arrow-icon"></i>
@@ -167,7 +195,8 @@
                                 <span class="persona-menu-icon">📚</span>
                                 <div class="persona-menu-content">
                                     <span class="persona-menu-name">Study &amp; Exam Tutor</span>
-                                    <span class="persona-menu-desc">Exam notes, step-by-step solving &amp; revision</span>
+                                    <span class="persona-menu-desc">Exam notes, step-by-step solving &amp;
+                                        revision</span>
                                 </div>
                                 <i data-lucide="check" class="persona-check-mark"></i>
                             </button>
@@ -175,7 +204,8 @@
                                 <span class="persona-menu-icon">💻</span>
                                 <div class="persona-menu-content">
                                     <span class="persona-menu-name">Code Architect</span>
-                                    <span class="persona-menu-desc">Structured technical answers &amp; clean code blocks</span>
+                                    <span class="persona-menu-desc">Structured technical answers &amp; clean code
+                                        blocks</span>
                                 </div>
                                 <i data-lucide="check" class="persona-check-mark"></i>
                             </button>
@@ -183,7 +213,8 @@
                                 <span class="persona-menu-icon">📊</span>
                                 <div class="persona-menu-content">
                                     <span class="persona-menu-name">Presentation Strategist</span>
-                                    <span class="persona-menu-desc">Analytical, executive summaries &amp; slide outlines</span>
+                                    <span class="persona-menu-desc">Analytical, executive summaries &amp; slide
+                                        outlines</span>
                                 </div>
                                 <i data-lucide="check" class="persona-check-mark"></i>
                             </button>
@@ -191,7 +222,8 @@
                                 <span class="persona-menu-icon">🧠</span>
                                 <div class="persona-menu-content">
                                     <span class="persona-menu-name">Deep Researcher</span>
-                                    <span class="persona-menu-desc">Detailed academic breakdowns &amp; deep analysis</span>
+                                    <span class="persona-menu-desc">Detailed academic breakdowns &amp; deep
+                                        analysis</span>
                                 </div>
                                 <i data-lucide="check" class="persona-check-mark"></i>
                             </button>
@@ -201,14 +233,17 @@
 
                 <!-- 2. CENTER: Clean view switcher pills: [💬 Chat] | [📊 Presentation] | [🎨 Images] -->
                 <nav class="workspace-tabs-nav" id="workspaceTabsNav" aria-label="Workspace Views">
-                    <button type="button" class="workspace-tab-btn active" id="viewTabChat" data-view="chat" title="Focused Conversation View">
+                    <button type="button" class="workspace-tab-btn active" id="viewTabChat" data-view="chat"
+                        title="Focused Conversation View">
                         <span>💬 Chat</span>
                     </button>
-                    <button type="button" class="workspace-tab-btn" id="viewTabPresentation" data-view="presentation" title="Dedicated Full Slide Workspace">
+                    <button type="button" class="workspace-tab-btn" id="viewTabPresentation" data-view="presentation"
+                        title="Dedicated Full Slide Workspace">
                         <span>📊 Presentation</span>
                         <span class="tab-badge-live" id="presentationActiveBadge" style="display: none;">Live</span>
                     </button>
-                    <button type="button" class="workspace-tab-btn" id="viewTabImage" data-view="image" title="Dedicated Visual Sandbox">
+                    <button type="button" class="workspace-tab-btn" id="viewTabImage" data-view="image"
+                        title="Dedicated Visual Sandbox">
                         <span>🎨 Images</span>
                     </button>
                 </nav>
@@ -216,14 +251,16 @@
                 <!-- 3. RIGHT: User profile avatar/initials only (compact drop-down menu) -->
                 <div class="header-right">
                     <!-- Live Voice Mode Quick Launch Pill -->
-                    <button class="live-voice-header-btn" id="headerLiveVoiceBtn" title="Launch Gemini / ChatGPT Live Voice Mode" aria-label="Live Voice Mode">
+                    <button class="live-voice-header-btn" id="headerLiveVoiceBtn"
+                        title="Launch Gemini / ChatGPT Live Voice Mode" aria-label="Live Voice Mode">
                         <span class="live-voice-pulse-dot"></span>
                         <i data-lucide="radio"></i>
                         <span class="live-voice-text">Live Voice</span>
                     </button>
 
                     <!-- Speaking Audio Indicator (visible only when speaking) -->
-                    <button class="icon-btn speaking-stop-btn" id="stopSpeakingBtn" title="Stop Voice Playback" style="display: none;">
+                    <button class="icon-btn speaking-stop-btn" id="stopSpeakingBtn" title="Stop Voice Playback"
+                        style="display: none;">
                         <span class="audio-waves">
                             <span></span><span></span><span></span><span></span>
                         </span>
@@ -233,7 +270,8 @@
 
                     <!-- User Profile Avatar Button & Compact Popover -->
                     <div class="user-profile-dropdown-wrapper" id="userProfileWrapper">
-                        <button type="button" class="user-profile-pill profile-avatar-btn relative cursor-pointer" id="userProfilePillBtn" aria-label="Toggle user menu" title="Account & Tools">
+                        <button type="button" class="user-profile-pill profile-avatar-btn relative cursor-pointer"
+                            id="userProfilePillBtn" aria-label="Toggle user menu" title="Account & Tools">
                             <span class="user-avatar-badge" id="navUserAvatar">U</span>
                             <span class="user-name-text" id="navUserName">User</span>
                         </button>
@@ -249,35 +287,42 @@
                             <div class="user-popover-divider"></div>
 
                             <!-- Tools & Toggles (Streamlined into compact popover) -->
-                            <button type="button" class="user-popover-item" id="popoverLiveVoiceBtn" title="Continuous Hands-Free Voice Mode">
+                            <button type="button" class="user-popover-item" id="popoverLiveVoiceBtn"
+                                title="Continuous Hands-Free Voice Mode">
                                 <i data-lucide="radio"></i>
                                 <span>Live Voice Mode</span>
                                 <span class="custom-badge-pill live-badge">LIVE</span>
                             </button>
-                            <button type="button" class="user-popover-item" id="openBrainBtnHeader" title="Brain Knowledge & API Hub">
+                            <button type="button" class="user-popover-item" id="openBrainBtnHeader"
+                                title="Brain Knowledge & API Hub">
                                 <i data-lucide="brain"></i>
                                 <span>Brain Knowledge Hub</span>
                                 <span class="custom-badge-pill" id="brainCountBadge">4 KB</span>
                             </button>
-                            <button type="button" class="user-popover-item" id="openCanvasBtnHeader" title="Split-Screen Canvas Studio">
+                            <button type="button" class="user-popover-item" id="openCanvasBtnHeader"
+                                title="Split-Screen Canvas Studio">
                                 <i data-lucide="layout-panel-right"></i>
                                 <span>Canvas Studio</span>
                             </button>
-                            <button type="button" class="user-popover-item" id="voiceToggleBtn" title="Toggle Voice Read Aloud">
+                            <button type="button" class="user-popover-item" id="voiceToggleBtn"
+                                title="Toggle Voice Read Aloud">
                                 <i data-lucide="volume-2" id="voiceIcon"></i>
                                 <span>Voice Read Aloud</span>
                             </button>
-                            <button type="button" class="user-popover-item" id="sfxToggleBtn" title="Toggle UI Sound Effects">
+                            <button type="button" class="user-popover-item" id="sfxToggleBtn"
+                                title="Toggle UI Sound Effects">
                                 <i data-lucide="bell" id="sfxIcon"></i>
                                 <span>Sound Effects</span>
                             </button>
-                            <button type="button" class="user-popover-item" id="clearCurrentChatBtn" title="Clear Chat Screen">
+                            <button type="button" class="user-popover-item" id="clearCurrentChatBtn"
+                                title="Clear Chat Screen">
                                 <i data-lucide="refresh-cw"></i>
                                 <span>Clear Screen</span>
                             </button>
 
                             <!-- Theme Selector in Profile Popover -->
-                            <button type="button" class="user-popover-item" id="themeMenuBtn" title="Themes & Palette: Choose UI Theme" onclick="window.setIsThemeModalOpen(true)">
+                            <button type="button" class="user-popover-item" id="themeMenuBtn"
+                                title="Themes & Palette: Choose UI Theme" onclick="window.setIsThemeModalOpen(true)">
                                 <i data-lucide="palette"></i>
                                 <span>Themes & Palette</span>
                             </button>
@@ -287,7 +332,8 @@
                                 <i data-lucide="settings"></i>
                                 <span>Settings & API Keys</span>
                             </button>
-                            <button type="button" class="user-popover-item logout-action" id="popoverItemLogout" title="Log Out" onclick="window.handleLogout(event)">
+                            <button type="button" class="user-popover-item logout-action" id="popoverItemLogout"
+                                title="Log Out" onclick="window.handleLogout(event)">
                                 <i data-lucide="log-out"></i>
                                 <span>Log Out</span>
                             </button>
@@ -305,217 +351,221 @@
                 <section class="workspace-view active" id="workspaceViewChat">
                     <!-- Chat Scroll Container -->
                     <div class="chat-container" id="chatContainer">
-                <!-- Welcome Hero Screen (Shown when no messages) -->
-                <section class="welcome-hero" id="welcomeHero">
-                    <div class="hero-logo-box">
-                        <div class="hero-halo"></div>
-                        <div class="hero-avatar">
-                            <span class="hero-letter">S</span>
+                        <!-- Welcome Hero Screen (Shown when no messages) -->
+                        <section class="welcome-hero" id="welcomeHero">
+                            <div class="hero-logo-box">
+                                <div class="hero-halo"></div>
+                                <div class="hero-avatar">
+                                    <span class="hero-letter">S</span>
+                                </div>
+                            </div>
+
+                            <h2 class="welcome-title">
+                                Hello! I'm <span class="gradient-text">Shivi</span>.
+                            </h2>
+                            <p class="welcome-subtitle">
+                                How can I assist your creativity, code, ideas, or questions today?
+                            </p>
+
+                            <!-- Quick Starter Prompt Cards -->
+                            <div class="starter-grid">
+                                <div class="starter-card"
+                                    data-prompt="Explain quantum computing like I'm 10 years old with a fun analogy">
+                                    <div class="card-icon">
+                                        <i data-lucide="atom"></i>
+                                    </div>
+                                    <div class="card-content">
+                                        <h4>Explain Quantum Physics</h4>
+                                        <p>Simple breakdown of quantum computing with a fun analogy</p>
+                                    </div>
+                                    <i data-lucide="arrow-up-right" class="card-arrow"></i>
+                                </div>
+
+                                <div class="starter-card"
+                                    data-prompt="Write a modern, responsive card component with HTML and CSS glassmorphism">
+                                    <div class="card-icon">
+                                        <i data-lucide="code-2"></i>
+                                    </div>
+                                    <div class="card-content">
+                                        <h4>Build UI Components</h4>
+                                        <p>Generate slick CSS glassmorphic card component snippet</p>
+                                    </div>
+                                    <i data-lucide="arrow-up-right" class="card-arrow"></i>
+                                </div>
+
+                                <div class="starter-card"
+                                    data-prompt="Brainstorm 5 innovative startup ideas combining AI with climate tech">
+                                    <div class="card-icon">
+                                        <i data-lucide="lightbulb"></i>
+                                    </div>
+                                    <div class="card-content">
+                                        <h4>Brainstorm Startup Ideas</h4>
+                                        <p>Creative concepts combining generative AI with climate tech</p>
+                                    </div>
+                                    <i data-lucide="arrow-up-right" class="card-arrow"></i>
+                                </div>
+
+                                <div class="starter-card"
+                                    data-prompt="Give me 3 powerful habits to dramatically improve my daily productivity">
+                                    <div class="card-icon">
+                                        <i data-lucide="sparkles"></i>
+                                    </div>
+                                    <div class="card-content">
+                                        <h4>Boost Daily Productivity</h4>
+                                        <p>Actionable micro-habits for hyperfocus and daily energy</p>
+                                    </div>
+                                    <i data-lucide="arrow-up-right" class="card-arrow"></i>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Messages Stream List -->
+                        <div class="messages-list" id="messagesList">
+                            <!-- Messages will be injected here dynamically -->
+                        </div>
+
+                        <!-- Live Typing Indicator -->
+                        <div class="typing-indicator-wrapper" id="typingIndicator" style="display: none;">
+                            <div class="shivi-avatar-tiny">S</div>
+                            <div class="typing-bubble">
+                                <span class="typing-label">Shivi is thinking</span>
+                                <div class="typing-dots">
+                                    <span class="dot"></span>
+                                    <span class="dot"></span>
+                                    <span class="dot"></span>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <h2 class="welcome-title">
-                        Hello! I'm <span class="gradient-text">Shivi</span>.
-                    </h2>
-                    <p class="welcome-subtitle">
-                        How can I assist your creativity, code, ideas, or questions today?
-                    </p>
-
-                    <!-- Quick Starter Prompt Cards -->
-                    <div class="starter-grid">
-                        <div class="starter-card" data-prompt="Explain quantum computing like I'm 10 years old with a fun analogy">
-                            <div class="card-icon">
-                                <i data-lucide="atom"></i>
-                            </div>
-                            <div class="card-content">
-                                <h4>Explain Quantum Physics</h4>
-                                <p>Simple breakdown of quantum computing with a fun analogy</p>
-                            </div>
-                            <i data-lucide="arrow-up-right" class="card-arrow"></i>
+                    <!-- Floating Speaking Indicator (Active when Shivi is reading aloud) -->
+                    <div class="floating-speaking-indicator" id="floatingSpeakingIndicator" style="display: none;">
+                        <div class="speaking-wave-visualizer">
+                            <span class="wave-bar"></span>
+                            <span class="wave-bar"></span>
+                            <span class="wave-bar"></span>
+                            <span class="wave-bar"></span>
+                            <span class="wave-bar"></span>
                         </div>
-
-                        <div class="starter-card" data-prompt="Write a modern, responsive card component with HTML and CSS glassmorphism">
-                            <div class="card-icon">
-                                <i data-lucide="code-2"></i>
-                            </div>
-                            <div class="card-content">
-                                <h4>Build UI Components</h4>
-                                <p>Generate slick CSS glassmorphic card component snippet</p>
-                            </div>
-                            <i data-lucide="arrow-up-right" class="card-arrow"></i>
+                        <div class="speaking-indicator-info">
+                            <span class="speaking-indicator-title">Shivi is reading aloud</span>
+                            <span class="speaking-indicator-subtitle">Click Mute to halt audio</span>
                         </div>
-
-                        <div class="starter-card" data-prompt="Brainstorm 5 innovative startup ideas combining AI with climate tech">
-                            <div class="card-icon">
-                                <i data-lucide="lightbulb"></i>
-                            </div>
-                            <div class="card-content">
-                                <h4>Brainstorm Startup Ideas</h4>
-                                <p>Creative concepts combining generative AI with climate tech</p>
-                            </div>
-                            <i data-lucide="arrow-up-right" class="card-arrow"></i>
-                        </div>
-
-                        <div class="starter-card" data-prompt="Give me 3 powerful habits to dramatically improve my daily productivity">
-                            <div class="card-icon">
-                                <i data-lucide="sparkles"></i>
-                            </div>
-                            <div class="card-content">
-                                <h4>Boost Daily Productivity</h4>
-                                <p>Actionable micro-habits for hyperfocus and daily energy</p>
-                            </div>
-                            <i data-lucide="arrow-up-right" class="card-arrow"></i>
-                        </div>
+                        <button type="button" class="speaking-mute-btn" id="floatingMuteBtn" title="Stop & Mute Voice">
+                            <i data-lucide="volume-x"></i>
+                            <span>Mute</span>
+                        </button>
                     </div>
+
+                    <!-- Action Pills (Above Input) -->
+                    <div class="suggestions-bar" id="suggestionsBar">
+                        <button type="button" class="action-pill-btn" id="actionPillPpt" title="Create a presentation">
+                            <span>📊 /ppt Topic</span>
+                        </button>
+                        <button type="button" class="action-pill-btn" id="actionPillImage" title="Generate an image">
+                            <span>🖼️ /image Prompt</span>
+                        </button>
+                    </div>
+
+                    <!-- Streamlined Modern Input Dock -->
+                    <footer class="input-dock-container">
+                        <form class="input-form" id="chatForm">
+                            <!-- Attachment Preview Bar -->
+                            <div class="attachment-preview-bar" id="attachmentPreviewBar" style="display: none;"></div>
+
+                            <div class="input-wrapper">
+                                <!-- Streamlined [+] Action Menu Button & Popover -->
+                                <div class="input-action-dropdown-wrapper">
+                                    <button type="button" class="dock-btn action-menu-btn" id="actionMenuBtn"
+                                        title="Attachments & Tools (+)">
+                                        <i data-lucide="plus" id="actionMenuIcon"></i>
+                                    </button>
+                                    <div class="input-action-popover" id="inputActionMenu">
+                                        <button type="button" class="action-menu-item" id="menuActionUpload">
+                                            <span class="menu-item-emoji">📁</span>
+                                            <div class="menu-item-text">
+                                                <span class="menu-item-title">Upload Files</span>
+                                                <span class="menu-item-desc">Images, PDFs, PPTX, Docs</span>
+                                            </div>
+                                        </button>
+                                        <button type="button" class="action-menu-item" id="menuActionDrive">
+                                            <span class="menu-item-emoji">☁️</span>
+                                            <div class="menu-item-text">
+                                                <span class="menu-item-title">Add from Google Drive</span>
+                                                <span class="menu-item-desc">Import directly from Cloud</span>
+                                            </div>
+                                        </button>
+                                        <div class="action-menu-divider"></div>
+                                        <button type="button" class="action-menu-item" id="menuActionPpt">
+                                            <span class="menu-item-emoji">📊</span>
+                                            <div class="menu-item-text">
+                                                <span class="menu-item-title">Generate Presentation</span>
+                                                <span class="menu-item-desc">Executive 16:9 in-browser slide deck</span>
+                                            </div>
+                                        </button>
+                                        <button type="button" class="action-menu-item" id="menuActionImage">
+                                            <span class="menu-item-emoji">🖼️</span>
+                                            <div class="menu-item-text">
+                                                <span class="menu-item-title">Generate AI Image</span>
+                                                <span class="menu-item-desc">High-res artwork & concepts</span>
+                                            </div>
+                                        </button>
+                                        <button type="button" class="action-menu-item" id="menuActionLiveVoice">
+                                            <span class="menu-item-emoji">🎙️</span>
+                                            <div class="menu-item-text">
+                                                <span class="menu-item-title">Live Voice Conversation</span>
+                                                <span class="menu-item-desc">Hands-free two-way voice mode</span>
+                                            </div>
+                                        </button>
+                                        <button type="button" class="action-menu-item" id="menuActionAttach"
+                                            style="display: none;">
+                                            <span class="menu-item-emoji">📎</span>
+                                            <div class="menu-item-text">
+                                                <span class="menu-item-title">Attach Document</span>
+                                            </div>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Hidden fallback buttons for backward compatibility -->
+                                <button type="button" id="attachBtn" style="display: none;"></button>
+                                <button type="button" id="openImageGenModalBtn" style="display: none;"></button>
+                                <button type="button" id="quickChipPpt" style="display: none;"></button>
+                                <button type="button" id="quickChipImage" style="display: none;"></button>
+                                <button type="button" id="quickChipCanvas" style="display: none;"></button>
+                                <button type="button" id="quickChipDoc" style="display: none;"></button>
+
+                                <!-- Single Clean Text Input Area -->
+                                <textarea id="userInput" class="chat-textarea" rows="1"
+                                    placeholder="Message Shivi or type /ppt <topic>... (Shift+Enter for newline)"
+                                    autocomplete="off" spellcheck="false"></textarea>
+
+                                <!-- Voice Input / Mic Button -->
+                                <button type="button" class="dock-btn voice-btn" id="micBtn"
+                                    title="Speak to Shivi (Voice Input)">
+                                    <i data-lucide="mic" id="micIcon"></i>
+                                    <div class="mic-wave" id="micWave"></div>
+                                </button>
+
+                                <!-- Live Continuous Voice Mode Button (Gemini / ChatGPT Style) -->
+                                <button type="button" class="dock-btn live-voice-btn" id="startLiveVoiceBtn"
+                                    title="Live Continuous Voice Conversation (Hands-Free)">
+                                    <span class="live-voice-glow-ring"></span>
+                                    <i data-lucide="audio-waveform" id="liveVoiceIcon"></i>
+                                </button>
+
+                                <!-- Send Button -->
+                                <button type="submit" class="dock-btn send-btn" id="sendBtn" title="Send Message"
+                                    disabled>
+                                    <i data-lucide="arrow-up"></i>
+                                </button>
+                            </div>
+
+                            <!-- Hidden char count element for JS backward compatibility without visual clutter -->
+                            <span id="charCount" style="display: none;"></span>
+                        </form>
+                    </footer>
                 </section>
-
-                <!-- Messages Stream List -->
-                <div class="messages-list" id="messagesList">
-                    <!-- Messages will be injected here dynamically -->
-                </div>
-
-                <!-- Live Typing Indicator -->
-                <div class="typing-indicator-wrapper" id="typingIndicator" style="display: none;">
-                    <div class="shivi-avatar-tiny">S</div>
-                    <div class="typing-bubble">
-                        <span class="typing-label">Shivi is thinking</span>
-                        <div class="typing-dots">
-                            <span class="dot"></span>
-                            <span class="dot"></span>
-                            <span class="dot"></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Floating Speaking Indicator (Active when Shivi is reading aloud) -->
-            <div class="floating-speaking-indicator" id="floatingSpeakingIndicator" style="display: none;">
-                <div class="speaking-wave-visualizer">
-                    <span class="wave-bar"></span>
-                    <span class="wave-bar"></span>
-                    <span class="wave-bar"></span>
-                    <span class="wave-bar"></span>
-                    <span class="wave-bar"></span>
-                </div>
-                <div class="speaking-indicator-info">
-                    <span class="speaking-indicator-title">Shivi is reading aloud</span>
-                    <span class="speaking-indicator-subtitle">Click Mute to halt audio</span>
-                </div>
-                <button type="button" class="speaking-mute-btn" id="floatingMuteBtn" title="Stop & Mute Voice">
-                    <i data-lucide="volume-x"></i>
-                    <span>Mute</span>
-                </button>
-            </div>
-
-            <!-- Action Pills (Above Input) -->
-            <div class="suggestions-bar" id="suggestionsBar">
-                <button type="button" class="action-pill-btn" id="actionPillPpt" title="Create a presentation">
-                    <span>📊 /ppt Topic</span>
-                </button>
-                <button type="button" class="action-pill-btn" id="actionPillImage" title="Generate an image">
-                    <span>🖼️ /image Prompt</span>
-                </button>
-            </div>
-
-            <!-- Streamlined Modern Input Dock -->
-            <footer class="input-dock-container">
-                <form class="input-form" id="chatForm">
-                    <!-- Attachment Preview Bar -->
-                    <div class="attachment-preview-bar" id="attachmentPreviewBar" style="display: none;"></div>
-
-                    <div class="input-wrapper">
-                        <!-- Streamlined [+] Action Menu Button & Popover -->
-                        <div class="input-action-dropdown-wrapper">
-                            <button type="button" class="dock-btn action-menu-btn" id="actionMenuBtn" title="Attachments & Tools (+)">
-                                <i data-lucide="plus" id="actionMenuIcon"></i>
-                            </button>
-                            <div class="input-action-popover" id="inputActionMenu">
-                                <button type="button" class="action-menu-item" id="menuActionUpload">
-                                    <span class="menu-item-emoji">📁</span>
-                                    <div class="menu-item-text">
-                                        <span class="menu-item-title">Upload Files</span>
-                                        <span class="menu-item-desc">Images, PDFs, PPTX, Docs</span>
-                                    </div>
-                                </button>
-                                <button type="button" class="action-menu-item" id="menuActionDrive">
-                                    <span class="menu-item-emoji">☁️</span>
-                                    <div class="menu-item-text">
-                                        <span class="menu-item-title">Add from Google Drive</span>
-                                        <span class="menu-item-desc">Import directly from Cloud</span>
-                                    </div>
-                                </button>
-                                <div class="action-menu-divider"></div>
-                                <button type="button" class="action-menu-item" id="menuActionPpt">
-                                    <span class="menu-item-emoji">📊</span>
-                                    <div class="menu-item-text">
-                                        <span class="menu-item-title">Generate Presentation</span>
-                                        <span class="menu-item-desc">Executive 16:9 in-browser slide deck</span>
-                                    </div>
-                                </button>
-                                <button type="button" class="action-menu-item" id="menuActionImage">
-                                    <span class="menu-item-emoji">🖼️</span>
-                                    <div class="menu-item-text">
-                                        <span class="menu-item-title">Generate AI Image</span>
-                                        <span class="menu-item-desc">High-res artwork & concepts</span>
-                                    </div>
-                                </button>
-                                <button type="button" class="action-menu-item" id="menuActionLiveVoice">
-                                    <span class="menu-item-emoji">🎙️</span>
-                                    <div class="menu-item-text">
-                                        <span class="menu-item-title">Live Voice Conversation</span>
-                                        <span class="menu-item-desc">Hands-free two-way voice mode</span>
-                                    </div>
-                                </button>
-                                <button type="button" class="action-menu-item" id="menuActionAttach" style="display: none;">
-                                    <span class="menu-item-emoji">📎</span>
-                                    <div class="menu-item-text">
-                                        <span class="menu-item-title">Attach Document</span>
-                                    </div>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Hidden fallback buttons for backward compatibility -->
-                        <button type="button" id="attachBtn" style="display: none;"></button>
-                        <button type="button" id="openImageGenModalBtn" style="display: none;"></button>
-                        <button type="button" id="quickChipPpt" style="display: none;"></button>
-                        <button type="button" id="quickChipImage" style="display: none;"></button>
-                        <button type="button" id="quickChipCanvas" style="display: none;"></button>
-                        <button type="button" id="quickChipDoc" style="display: none;"></button>
-
-                        <!-- Single Clean Text Input Area -->
-                        <textarea 
-                            id="userInput" 
-                            class="chat-textarea" 
-                            rows="1" 
-                            placeholder="Message Shivi or type /ppt <topic>... (Shift+Enter for newline)"
-                            autocomplete="off"
-                            spellcheck="false"
-                        ></textarea>
-
-                        <!-- Voice Input / Mic Button -->
-                        <button type="button" class="dock-btn voice-btn" id="micBtn" title="Speak to Shivi (Voice Input)">
-                            <i data-lucide="mic" id="micIcon"></i>
-                            <div class="mic-wave" id="micWave"></div>
-                        </button>
-
-                        <!-- Live Continuous Voice Mode Button (Gemini / ChatGPT Style) -->
-                        <button type="button" class="dock-btn live-voice-btn" id="startLiveVoiceBtn" title="Live Continuous Voice Conversation (Hands-Free)">
-                            <span class="live-voice-glow-ring"></span>
-                            <i data-lucide="audio-waveform" id="liveVoiceIcon"></i>
-                        </button>
-
-                        <!-- Send Button -->
-                        <button type="submit" class="dock-btn send-btn" id="sendBtn" title="Send Message" disabled>
-                            <i data-lucide="arrow-up"></i>
-                        </button>
-                    </div>
-
-                    <!-- Hidden char count element for JS backward compatibility without visual clutter -->
-                    <span id="charCount" style="display: none;"></span>
-                </form>
-            </footer>
-        </section>
 
                 <!-- ==========================================
                      TAB 2: 📊 DEDICATED PRESENTATION STUDIO
@@ -527,19 +577,16 @@
                             <div class="studio-badge-icon">📊</div>
                             <div class="studio-titles">
                                 <h3 class="studio-deck-title" id="studioDeckTitle">Presentation Studio</h3>
-                                <span class="studio-deck-subtitle" id="studioDeckSubtitle">Interactive 16:9 Canvas Player • Live In-Browser View</span>
+                                <span class="studio-deck-subtitle" id="studioDeckSubtitle">Interactive 16:9 Canvas
+                                    Player • Live In-Browser View</span>
                             </div>
                         </div>
 
                         <!-- In-Studio Quick Generator Bar -->
                         <div class="studio-quick-create-bar">
-                            <input 
-                                type="text" 
-                                id="studioTopicInput" 
-                                class="studio-topic-input" 
-                                placeholder="Enter presentation topic (e.g. Distributed Consensus Protocols)..." 
-                                autocomplete="off"
-                            />
+                            <input type="text" id="studioTopicInput" class="studio-topic-input"
+                                placeholder="Enter presentation topic (e.g. Distributed Consensus Protocols)..."
+                                autocomplete="off" />
                             <select id="studioCountSelect" class="studio-select" title="Number of Slides">
                                 <option value="">Dynamic Count</option>
                                 <option value="5">5 Slides</option>
@@ -556,7 +603,8 @@
                                 <option value="editorial">Editorial Slate</option>
                                 <option value="aurora">Emerald Aurora</option>
                             </select>
-                            <button type="button" class="btn btn-primary btn-sm studio-generate-btn" id="studioGenerateBtn">
+                            <button type="button" class="btn btn-primary btn-sm studio-generate-btn"
+                                id="studioGenerateBtn">
                                 <i data-lucide="sparkles"></i>
                                 <span>Generate Deck</span>
                             </button>
@@ -564,11 +612,13 @@
 
                         <!-- Studio Actions: Manual Export & Native Fullscreen -->
                         <div class="studio-actions-right">
-                            <button type="button" class="btn btn-secondary btn-sm studio-export-btn" id="studioExportBtn" title="Download raw PowerPoint file (.pptx)">
+                            <button type="button" class="btn btn-secondary btn-sm studio-export-btn"
+                                id="studioExportBtn" title="Download raw PowerPoint file (.pptx)">
                                 <i data-lucide="download"></i>
                                 <span>📥 Export .pptx</span>
                             </button>
-                            <button type="button" class="icon-btn studio-fullscreen-btn" id="studioFullscreenBtn" title="Present Slides (Native Browser Fullscreen)">
+                            <button type="button" class="icon-btn studio-fullscreen-btn" id="studioFullscreenBtn"
+                                title="Present Slides (Native Browser Fullscreen)">
                                 <i data-lucide="maximize-2" id="studioFullscreenIcon"></i>
                             </button>
                         </div>
@@ -582,7 +632,8 @@
                             <div class="ppt-stage-wrapper" id="pptStageWrapper">
                                 <!-- Floating Fullscreen Exit Control Bar (Auto-hides on inactivity) -->
                                 <div class="ppt-fullscreen-control-bar" id="pptFullscreenControlBar">
-                                    <button type="button" class="ppt-exit-fullscreen-btn" id="pptExitFullscreenBtn" title="Exit Fullscreen (Esc)">
+                                    <button type="button" class="ppt-exit-fullscreen-btn" id="pptExitFullscreenBtn"
+                                        title="Exit Fullscreen (Esc)">
                                         <i data-lucide="minimize-2"></i>
                                         <span>Exit Fullscreen</span>
                                         <kbd class="fullscreen-esc-badge">Esc</kbd>
@@ -594,12 +645,21 @@
                                     <div class="studio-hero-placeholder" id="studioHeroPlaceholder">
                                         <div class="placeholder-icon">📊</div>
                                         <h3>Shivi Presentation Studio</h3>
-                                        <p>Generate topic-grounded, executive-ready presentations with zero mandatory file downloads.</p>
+                                        <p>Generate topic-grounded, executive-ready presentations with zero mandatory
+                                            file downloads.</p>
                                         <div class="placeholder-quick-topics">
-                                            <button type="button" class="topic-chip" data-topic="Quantum Computing Architecture">⚛️ Quantum Computing</button>
-                                            <button type="button" class="topic-chip" data-topic="Decentralized Compute & Zero-Knowledge Systems">🔐 Decentralized Systems</button>
-                                            <button type="button" class="topic-chip" data-topic="Biochemical Mechanics of Photosynthesis">🌿 Photosynthesis Mechanics</button>
-                                            <button type="button" class="topic-chip" data-topic="Autonomous Multi-Agent AI Architectures">🤖 Multi-Agent AI</button>
+                                            <button type="button" class="topic-chip"
+                                                data-topic="Quantum Computing Architecture">⚛️ Quantum
+                                                Computing</button>
+                                            <button type="button" class="topic-chip"
+                                                data-topic="Decentralized Compute & Zero-Knowledge Systems">🔐
+                                                Decentralized Systems</button>
+                                            <button type="button" class="topic-chip"
+                                                data-topic="Biochemical Mechanics of Photosynthesis">🌿 Photosynthesis
+                                                Mechanics</button>
+                                            <button type="button" class="topic-chip"
+                                                data-topic="Autonomous Multi-Agent AI Architectures">🤖 Multi-Agent
+                                                AI</button>
                                         </div>
                                     </div>
                                 </div>
@@ -607,7 +667,8 @@
 
                             <!-- Native Interactive Controls Bar -->
                             <div class="ppt-controls-bar" id="pptControlsBar">
-                                <button type="button" class="ppt-nav-btn" id="pptPrevBtn" title="Previous Slide (◀ / PageUp)" disabled>
+                                <button type="button" class="ppt-nav-btn" id="pptPrevBtn"
+                                    title="Previous Slide (◀ / PageUp)" disabled>
                                     <i data-lucide="chevron-left"></i>
                                     <span>Prev</span>
                                 </button>
@@ -617,7 +678,8 @@
                                     <span class="ppt-layout-badge" id="pptLayoutBadge">TITLE SLIDE</span>
                                 </div>
 
-                                <button type="button" class="ppt-nav-btn" id="pptNextBtn" title="Next Slide (▶ / Space / PageDown)" disabled>
+                                <button type="button" class="ppt-nav-btn" id="pptNextBtn"
+                                    title="Next Slide (▶ / Space / PageDown)" disabled>
                                     <span>Next</span>
                                     <i data-lucide="chevron-right"></i>
                                 </button>
@@ -630,7 +692,8 @@
                                 </div>
 
                                 <!-- Native Browser Fullscreen Button -->
-                                <button type="button" class="ppt-fullscreen-pill-btn" id="playerFullscreenBtn" title="Present Directly from ShiviAI (Native Fullscreen)">
+                                <button type="button" class="ppt-fullscreen-pill-btn" id="playerFullscreenBtn"
+                                    title="Present Directly from ShiviAI (Native Fullscreen)">
                                     <i data-lucide="maximize" id="playerFullscreenIcon"></i>
                                     <span>Fullscreen</span>
                                 </button>
@@ -645,7 +708,8 @@
                                     </div>
                                     <span class="notes-hint">Spoken talk-track for live delivery</span>
                                 </div>
-                                <p class="ppt-notes-content" id="pptNotesContent">No presenter notes available. Generate a presentation to preview talk-tracks.</p>
+                                <p class="ppt-notes-content" id="pptNotesContent">No presenter notes available. Generate
+                                    a presentation to preview talk-tracks.</p>
                             </div>
                         </div>
 
@@ -653,14 +717,18 @@
                         <div class="studio-loading-state" id="studioLoadingState" style="display: none;">
                             <div class="canvas-spinner"></div>
                             <h4 id="studioLoadingTitle">Architecting Executive Presentation...</h4>
-                            <p id="studioLoadingSubtitle">Grounding core domain invariants, empirical benchmarks, and talk-tracks</p>
+                            <p id="studioLoadingSubtitle">Grounding core domain invariants, empirical benchmarks, and
+                                talk-tracks</p>
                             <div class="canvas-ppt-steps" id="studioPptSteps">
                                 <div class="ppt-steps-flow">
-                                    <span class="ppt-step-item active" id="studioStep1"><span class="step-num">[1/3]</span> Researching Topic</span>
+                                    <span class="ppt-step-item active" id="studioStep1"><span
+                                            class="step-num">[1/3]</span> Researching Topic</span>
                                     <span class="step-arrow">➔</span>
-                                    <span class="ppt-step-item" id="studioStep2"><span class="step-num">[2/3]</span> Generating Deep Content</span>
+                                    <span class="ppt-step-item" id="studioStep2"><span class="step-num">[2/3]</span>
+                                        Generating Deep Content</span>
                                     <span class="step-arrow">➔</span>
-                                    <span class="ppt-step-item" id="studioStep3"><span class="step-num">[3/3]</span> Styling 16:9 Canvas</span>
+                                    <span class="ppt-step-item" id="studioStep3"><span class="step-num">[3/3]</span>
+                                        Styling 16:9 Canvas</span>
                                 </div>
                             </div>
                         </div>
@@ -677,18 +745,15 @@
                             <div class="studio-badge-icon">🖼️</div>
                             <div class="studio-titles">
                                 <h3 class="studio-deck-title">AI Image Studio</h3>
-                                <span class="studio-deck-subtitle">Dedicated Visual Sandbox • Flux & SD Generation</span>
+                                <span class="studio-deck-subtitle">Dedicated Visual Sandbox • Flux & SD
+                                    Generation</span>
                             </div>
                         </div>
 
                         <div class="studio-quick-create-bar" style="flex: 1; max-width: 720px;">
-                            <input 
-                                type="text" 
-                                id="imageStudioPromptInput" 
-                                class="studio-topic-input" 
-                                placeholder="Describe image or artwork in detail (e.g. Cyberpunk samurai in neon rain, 8K photorealistic)..." 
-                                autocomplete="off"
-                            />
+                            <input type="text" id="imageStudioPromptInput" class="studio-topic-input"
+                                placeholder="Describe image or artwork in detail (e.g. Cyberpunk samurai in neon rain, 8K photorealistic)..."
+                                autocomplete="off" />
                             <select id="imageStudioStyleSelect" class="studio-select" title="Artistic Style">
                                 <option value="photorealistic" selected>Photorealistic 8K</option>
                                 <option value="anime">Anime Aesthetic</option>
@@ -696,7 +761,8 @@
                                 <option value="oil-painting">Oil Painting</option>
                                 <option value="minimalist">Minimalist Vector</option>
                             </select>
-                            <button type="button" class="btn btn-primary btn-sm studio-generate-btn" id="imageStudioGenerateBtn">
+                            <button type="button" class="btn btn-primary btn-sm studio-generate-btn"
+                                id="imageStudioGenerateBtn">
                                 <i data-lucide="sparkles"></i>
                                 <span>Create Artwork</span>
                             </button>
@@ -707,13 +773,16 @@
                     <div class="image-studio-workspace">
                         <div class="image-studio-main-card">
                             <div class="canvas-image-wrapper">
-                                <img src="" alt="AI Artwork Preview" id="canvasMainImage" class="clickable-preview" style="display: none;" />
+                                <img src="" alt="AI Artwork Preview" id="canvasMainImage" class="clickable-preview"
+                                    style="display: none;" />
                                 <div class="image-empty-placeholder" id="imageEmptyPlaceholder">
                                     <div class="placeholder-icon">🎨</div>
                                     <h4>No Artwork Generated Yet</h4>
-                                    <p>Type a prompt above or select a style remix to generate high-resolution AI art.</p>
+                                    <p>Type a prompt above or select a style remix to generate high-resolution AI art.
+                                    </p>
                                 </div>
-                                <div class="canvas-image-overlay-actions" id="canvasImageActions" style="display: none;">
+                                <div class="canvas-image-overlay-actions" id="canvasImageActions"
+                                    style="display: none;">
                                     <button type="button" class="btn btn-primary btn-sm" id="canvasDownloadImgBtn">
                                         <i data-lucide="download"></i> Download Image
                                     </button>
@@ -733,11 +802,14 @@
                         <div class="canvas-remix-section">
                             <span class="remix-label">🎨 Instant Style Remix:</span>
                             <div class="remix-chips-row">
-                                <button type="button" class="remix-chip" data-style="photorealistic">📸 Photorealistic 8K</button>
+                                <button type="button" class="remix-chip" data-style="photorealistic">📸 Photorealistic
+                                    8K</button>
                                 <button type="button" class="remix-chip" data-style="anime">✨ Anime Aesthetic</button>
                                 <button type="button" class="remix-chip" data-style="cyberpunk">🌆 Cyberpunk 3D</button>
-                                <button type="button" class="remix-chip" data-style="oil-painting">🖌️ Oil Painting</button>
-                                <button type="button" class="remix-chip" data-style="minimalist">📐 Minimalist Vector</button>
+                                <button type="button" class="remix-chip" data-style="oil-painting">🖌️ Oil
+                                    Painting</button>
+                                <button type="button" class="remix-chip" data-style="minimalist">📐 Minimalist
+                                    Vector</button>
                             </div>
                         </div>
                     </div>
@@ -765,7 +837,8 @@
                 <div class="canvas-header-actions">
                     <!-- Tabs -->
                     <div class="canvas-view-switcher">
-                        <button type="button" class="canvas-tab-btn active" id="canvasTabPreview" title="Visual Interactive Preview">
+                        <button type="button" class="canvas-tab-btn active" id="canvasTabPreview"
+                            title="Visual Interactive Preview">
                             <i data-lucide="eye"></i>
                             <span>Preview</span>
                         </button>
@@ -781,7 +854,8 @@
                     </button>
 
                     <!-- Close Canvas -->
-                    <button type="button" class="canvas-icon-btn canvas-close-btn" id="canvasCloseBtn" title="Close Canvas (Esc)">
+                    <button type="button" class="canvas-icon-btn canvas-close-btn" id="canvasCloseBtn"
+                        title="Close Canvas (Esc)">
                         <i data-lucide="x"></i>
                     </button>
                 </div>
@@ -795,7 +869,8 @@
                     <div class="canvas-empty-state" id="canvasEmptyState">
                         <div class="empty-icon-box">🎨</div>
                         <h4>Shivi Canvas Studio</h4>
-                        <p>Generate presentation slides, AI imagery, or code artifacts to see them render in real-time here.</p>
+                        <p>Generate presentation slides, AI imagery, or code artifacts to see them render in real-time
+                            here.</p>
                         <div class="empty-quick-actions">
                             <button type="button" class="btn btn-secondary btn-sm" id="emptyCreateImageBtn">
                                 <i data-lucide="image"></i> Create Image
@@ -816,11 +891,14 @@
                                 <span>✨ ShiviAI is structuring and designing your presentation in Canvas...</span>
                             </div>
                             <div class="ppt-steps-flow">
-                                <span class="ppt-step-item active" id="canvasStep1"><span class="step-num">[1/3]</span> Researching Topic</span>
+                                <span class="ppt-step-item active" id="canvasStep1"><span class="step-num">[1/3]</span>
+                                    Researching Topic</span>
                                 <span class="step-arrow">➔</span>
-                                <span class="ppt-step-item" id="canvasStep2"><span class="step-num">[2/3]</span> Generating Deep Content</span>
+                                <span class="ppt-step-item" id="canvasStep2"><span class="step-num">[2/3]</span>
+                                    Generating Deep Content</span>
                                 <span class="step-arrow">➔</span>
-                                <span class="ppt-step-item" id="canvasStep3"><span class="step-num">[3/3]</span> Styling Executive Slides</span>
+                                <span class="ppt-step-item" id="canvasStep3"><span class="step-num">[3/3]</span> Styling
+                                    Executive Slides</span>
                             </div>
                         </div>
                     </div>
@@ -837,7 +915,8 @@
                                     <option value="0">Slide 1</option>
                                 </select>
                                 <span class="ppt-slide-counter" id="pptSlideCounter">Slide 1 of 5</span>
-                                <button type="button" class="download-ppt-btn btn-sm" id="canvasDownloadPptBtn" title="Download presentation file (.pptx)">
+                                <button type="button" class="download-ppt-btn btn-sm" id="canvasDownloadPptBtn"
+                                    title="Download presentation file (.pptx)">
                                     <i data-lucide="download"></i>
                                     <span>📥 Download Presentation (.pptx)</span>
                                 </button>
@@ -853,7 +932,8 @@
 
                         <!-- Carousel Navigation -->
                         <div class="ppt-controls-bar">
-                            <button type="button" class="ppt-nav-btn" id="pptPrevBtn" title="Previous Slide (Left Arrow / PageUp)">
+                            <button type="button" class="ppt-nav-btn" id="pptPrevBtn"
+                                title="Previous Slide (Left Arrow / PageUp)">
                                 <i data-lucide="chevron-left"></i>
                                 <span>Previous</span>
                             </button>
@@ -862,7 +942,8 @@
                                     <!-- Dynamic dots / numbered pill thumbnails -->
                                 </div>
                             </div>
-                            <button type="button" class="ppt-nav-btn" id="pptNextBtn" title="Next Slide (Right Arrow / PageDown)">
+                            <button type="button" class="ppt-nav-btn" id="pptNextBtn"
+                                title="Next Slide (Right Arrow / PageDown)">
                                 <span>Next</span>
                                 <i data-lucide="chevron-right"></i>
                             </button>
@@ -902,11 +983,14 @@
                         <div class="canvas-remix-section">
                             <span class="remix-label">🎨 Quick Style Remix:</span>
                             <div class="remix-chips-row">
-                                <button type="button" class="remix-chip" data-style="photorealistic">📸 Photorealistic 8K</button>
+                                <button type="button" class="remix-chip" data-style="photorealistic">📸 Photorealistic
+                                    8K</button>
                                 <button type="button" class="remix-chip" data-style="anime">✨ Anime Aesthetic</button>
                                 <button type="button" class="remix-chip" data-style="cyberpunk">🌆 Cyberpunk 3D</button>
-                                <button type="button" class="remix-chip" data-style="oil-painting">🖌️ Oil Painting</button>
-                                <button type="button" class="remix-chip" data-style="minimalist">📐 Minimalist Vector</button>
+                                <button type="button" class="remix-chip" data-style="oil-painting">🖌️ Oil
+                                    Painting</button>
+                                <button type="button" class="remix-chip" data-style="minimalist">📐 Minimalist
+                                    Vector</button>
                             </div>
                         </div>
                     </div>
@@ -985,12 +1069,14 @@
                 <div class="brain-tab-pane active" id="pane-providers">
                     <div class="setting-group">
                         <label class="setting-title">Select AI Brain Engine</label>
-                        <p class="setting-desc">Choose between built-in offline intelligence or connecting live frontier LLMs with your API key.</p>
+                        <p class="setting-desc">Choose between built-in offline intelligence or connecting live frontier
+                            LLMs with your API key.</p>
                         <div class="provider-grid">
                             <label class="provider-card active" data-provider="builtin">
                                 <input type="radio" name="brainProvider" value="builtin" checked>
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(139, 92, 246, 0.2); color: #a78bfa;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(139, 92, 246, 0.2); color: #a78bfa;">
                                         <i data-lucide="zap"></i>
                                     </div>
                                     <strong>Built-in Shivi Engine</strong>
@@ -1002,7 +1088,8 @@
                             <label class="provider-card" data-provider="gemini">
                                 <input type="radio" name="brainProvider" value="gemini">
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(6, 182, 212, 0.2); color: #22d3ee;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(6, 182, 212, 0.2); color: #22d3ee;">
                                         <i data-lucide="sparkles"></i>
                                     </div>
                                     <strong>Google Gemini</strong>
@@ -1014,7 +1101,8 @@
                             <label class="provider-card" data-provider="openai">
                                 <input type="radio" name="brainProvider" value="openai">
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(16, 185, 129, 0.2); color: #34d399;">
                                         <i data-lucide="bot"></i>
                                     </div>
                                     <strong>OpenAI</strong>
@@ -1026,7 +1114,8 @@
                             <label class="provider-card" data-provider="groq">
                                 <input type="radio" name="brainProvider" value="groq">
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(245, 158, 11, 0.2); color: #fbbf24;">
                                         <i data-lucide="cpu"></i>
                                     </div>
                                     <strong>Groq Cloud</strong>
@@ -1038,7 +1127,8 @@
                             <label class="provider-card" data-provider="openrouter">
                                 <input type="radio" name="brainProvider" value="openrouter">
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(236, 72, 153, 0.2); color: #f472b6;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(236, 72, 153, 0.2); color: #f472b6;">
                                         <i data-lucide="globe"></i>
                                     </div>
                                     <strong>OpenRouter</strong>
@@ -1053,14 +1143,17 @@
                     <div class="setting-group" id="apiKeySection" style="display: none;">
                         <div class="api-key-header-row">
                             <label class="setting-title" id="apiKeyLabel">Google Gemini API Key</label>
-                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="api-help-link" id="apiHelpLink">
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener"
+                                class="api-help-link" id="apiHelpLink">
                                 <i data-lucide="external-link"></i>
                                 <span id="apiHelpText">Get Free Gemini API Key</span>
                             </a>
                         </div>
                         <div class="api-key-input-wrapper">
-                            <input type="password" id="brainApiKeyInput" class="custom-input" placeholder="Paste your API key here...">
-                            <button type="button" class="icon-btn-sm toggle-key-visibility" id="toggleKeyVisibilityBtn" title="Toggle visibility">
+                            <input type="password" id="brainApiKeyInput" class="custom-input"
+                                placeholder="Paste your API key here...">
+                            <button type="button" class="icon-btn-sm toggle-key-visibility" id="toggleKeyVisibilityBtn"
+                                title="Toggle visibility">
                                 <i data-lucide="eye" id="eyeIcon"></i>
                             </button>
                         </div>
@@ -1077,7 +1170,8 @@
                                 <i data-lucide="activity"></i>
                                 <span>Test Key</span>
                             </button>
-                            <button type="button" class="btn btn-secondary save-env-btn" id="saveEnvBtn" title="Save this key to server .env file permanently">
+                            <button type="button" class="btn btn-secondary save-env-btn" id="saveEnvBtn"
+                                title="Save this key to server .env file permanently">
                                 <i data-lucide="save"></i>
                                 <span>Save to .env</span>
                             </button>
@@ -1092,8 +1186,10 @@
                     <!-- System Brain Persona Instructions -->
                     <div class="setting-group">
                         <label class="setting-title">Brain System Persona & Custom Rules</label>
-                        <p class="setting-desc">Add global memory instructions that Shivi AI will always follow across conversations.</p>
-                        <textarea id="brainSystemPrompt" class="custom-textarea" rows="3" placeholder="e.g. Always be concise, provide code in modern ES6/TypeScript, and remember that I am a full-stack engineer."></textarea>
+                        <p class="setting-desc">Add global memory instructions that Shivi AI will always follow across
+                            conversations.</p>
+                        <textarea id="brainSystemPrompt" class="custom-textarea" rows="3"
+                            placeholder="e.g. Always be concise, provide code in modern ES6/TypeScript, and remember that I am a full-stack engineer."></textarea>
                     </div>
                 </div>
 
@@ -1101,12 +1197,14 @@
                 <div class="brain-tab-pane" id="pane-imagegen">
                     <div class="setting-group">
                         <label class="setting-title">Select AI Image Generation Engine</label>
-                        <p class="setting-desc">Generate images with Pollinations (100% Free), OpenAI DALL-E 3, or Stability AI.</p>
+                        <p class="setting-desc">Generate images with Pollinations (100% Free), OpenAI DALL-E 3, or
+                            Stability AI.</p>
                         <div class="provider-grid">
                             <label class="provider-card image-provider-card active" data-img-provider="pollinations">
                                 <input type="radio" name="imageProviderRadio" value="pollinations" checked>
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(16, 185, 129, 0.2); color: #34d399;">
                                         <i data-lucide="zap"></i>
                                     </div>
                                     <strong>Pollinations Flux (Free)</strong>
@@ -1118,7 +1216,8 @@
                             <label class="provider-card image-provider-card" data-img-provider="openai">
                                 <input type="radio" name="imageProviderRadio" value="openai">
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(6, 182, 212, 0.2); color: #22d3ee;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(6, 182, 212, 0.2); color: #22d3ee;">
                                         <i data-lucide="sparkles"></i>
                                     </div>
                                     <strong>OpenAI DALL-E 3</strong>
@@ -1130,7 +1229,8 @@
                             <label class="provider-card image-provider-card" data-img-provider="stability">
                                 <input type="radio" name="imageProviderRadio" value="stability">
                                 <div class="provider-header">
-                                    <div class="provider-icon-badge" style="background: rgba(139, 92, 246, 0.2); color: #a78bfa;">
+                                    <div class="provider-icon-badge"
+                                        style="background: rgba(139, 92, 246, 0.2); color: #a78bfa;">
                                         <i data-lucide="palette"></i>
                                     </div>
                                     <strong>Stability AI (SDXL)</strong>
@@ -1145,14 +1245,17 @@
                     <div class="setting-group" id="imageApiKeySection">
                         <div class="api-key-header-row">
                             <label class="setting-title" id="imageApiKeyLabel">Image Generation API Key</label>
-                            <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" class="api-help-link" id="imageApiHelpLink">
+                            <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener"
+                                class="api-help-link" id="imageApiHelpLink">
                                 <i data-lucide="external-link"></i>
                                 <span id="imageApiHelpText">Get API Key</span>
                             </a>
                         </div>
                         <div class="api-key-input-wrapper">
-                            <input type="password" id="imageApiKeyInput" class="custom-input" placeholder="Paste your Image API key here (sk-proj-... / sk-...)">
-                            <button type="button" class="icon-btn-sm toggle-key-visibility" id="toggleImageKeyVisibilityBtn" title="Toggle visibility">
+                            <input type="password" id="imageApiKeyInput" class="custom-input"
+                                placeholder="Paste your Image API key here (sk-proj-... / sk-...)">
+                            <button type="button" class="icon-btn-sm toggle-key-visibility"
+                                id="toggleImageKeyVisibilityBtn" title="Toggle visibility">
                                 <i data-lucide="eye" id="imageEyeIcon"></i>
                             </button>
                         </div>
@@ -1173,7 +1276,8 @@
                                 <i data-lucide="activity"></i>
                                 <span>Test Engine</span>
                             </button>
-                            <button type="button" class="btn btn-secondary save-env-btn" id="saveImageEnvBtn" title="Save this key to server .env file permanently">
+                            <button type="button" class="btn btn-secondary save-env-btn" id="saveImageEnvBtn"
+                                title="Save this key to server .env file permanently">
                                 <i data-lucide="save"></i>
                                 <span>Save to .env</span>
                             </button>
@@ -1203,31 +1307,37 @@
                     <div class="kb-editor-card" id="kbEditorCard" style="display: none;">
                         <div class="kb-editor-header">
                             <h4 id="kbEditorTitle">Add New Knowledge Memory</h4>
-                            <button type="button" class="icon-btn-sm" id="closeKbEditorBtn"><i data-lucide="x"></i></button>
+                            <button type="button" class="icon-btn-sm" id="closeKbEditorBtn"><i
+                                    data-lucide="x"></i></button>
                         </div>
                         <div class="kb-editor-body">
                             <input type="hidden" id="kbEditId" value="">
                             <div class="form-row-2">
                                 <div class="form-col">
                                     <label class="field-label">Document / Topic Title</label>
-                                    <input type="text" id="kbTitleInput" class="custom-input" placeholder="e.g. Project Architecture Guide">
+                                    <input type="text" id="kbTitleInput" class="custom-input"
+                                        placeholder="e.g. Project Architecture Guide">
                                 </div>
                                 <div class="form-col">
                                     <label class="field-label">Category</label>
-                                    <input type="text" id="kbCategoryInput" class="custom-input" placeholder="e.g. Architecture, Rules, Docs">
+                                    <input type="text" id="kbCategoryInput" class="custom-input"
+                                        placeholder="e.g. Architecture, Rules, Docs">
                                 </div>
                             </div>
                             <div class="form-col">
                                 <label class="field-label">Tags (comma-separated)</label>
-                                <input type="text" id="kbTagsInput" class="custom-input" placeholder="e.g. architecture, backend, api">
+                                <input type="text" id="kbTagsInput" class="custom-input"
+                                    placeholder="e.g. architecture, backend, api">
                             </div>
                             <div class="form-col">
                                 <label class="field-label">Knowledge Content / Fact Memory</label>
-                                <textarea id="kbContentInput" class="custom-textarea" rows="4" placeholder="Enter facts, documentation, instructions, or specific details for Shivi to recall during chat..."></textarea>
+                                <textarea id="kbContentInput" class="custom-textarea" rows="4"
+                                    placeholder="Enter facts, documentation, instructions, or specific details for Shivi to recall during chat..."></textarea>
                             </div>
                             <div class="kb-editor-actions">
                                 <button type="button" class="btn btn-secondary btn-sm" id="cancelKbBtn">Cancel</button>
-                                <button type="button" class="btn btn-primary btn-sm" id="saveKbItemBtn">Save Knowledge Item</button>
+                                <button type="button" class="btn btn-primary btn-sm" id="saveKbItemBtn">Save Knowledge
+                                    Item</button>
                             </div>
                         </div>
                     </div>
@@ -1242,28 +1352,33 @@
                 <div class="brain-tab-pane" id="pane-storage">
                     <div class="storage-stats-grid">
                         <div class="storage-stat-card">
-                            <div class="stat-icon" style="background: rgba(139, 92, 246, 0.15); color: var(--primary);"><i data-lucide="message-square"></i></div>
+                            <div class="stat-icon" style="background: rgba(139, 92, 246, 0.15); color: var(--primary);">
+                                <i data-lucide="message-square"></i>
+                            </div>
                             <div class="stat-info">
                                 <h4 id="statTotalChats">0</h4>
                                 <span>Total Conversations</span>
                             </div>
                         </div>
                         <div class="storage-stat-card">
-                            <div class="stat-icon" style="background: rgba(6, 182, 212, 0.15); color: #22d3ee;"><i data-lucide="messages-square"></i></div>
+                            <div class="stat-icon" style="background: rgba(6, 182, 212, 0.15); color: #22d3ee;"><i
+                                    data-lucide="messages-square"></i></div>
                             <div class="stat-info">
                                 <h4 id="statTotalMessages">0</h4>
                                 <span>Total Messages</span>
                             </div>
                         </div>
                         <div class="storage-stat-card">
-                            <div class="stat-icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;"><i data-lucide="book-open"></i></div>
+                            <div class="stat-icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;"><i
+                                    data-lucide="book-open"></i></div>
                             <div class="stat-info">
                                 <h4 id="statTotalKnowledge">4</h4>
                                 <span>Knowledge Items</span>
                             </div>
                         </div>
                         <div class="storage-stat-card">
-                            <div class="stat-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;"><i data-lucide="hard-drive"></i></div>
+                            <div class="stat-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;"><i
+                                    data-lucide="hard-drive"></i></div>
                             <div class="stat-info">
                                 <h4 id="statStorageSize">~12 KB</h4>
                                 <span>Data Footprint</span>
@@ -1273,8 +1388,9 @@
 
                     <div class="storage-actions-card">
                         <h4>💾 Data File Management & Backup</h4>
-                        <p>Save all chat records, memory facts, and brain knowledge to files on your computer, or restore data from an existing file.</p>
-                        
+                        <p>Save all chat records, memory facts, and brain knowledge to files on your computer, or
+                            restore data from an existing file.</p>
+
                         <div class="storage-btn-row">
                             <button type="button" class="btn btn-primary" id="btnExportAllData">
                                 <i data-lucide="download"></i>
@@ -1326,9 +1442,11 @@
             <div class="modal-body">
                 <div class="setting-group">
                     <label class="setting-title">Theme & Color Customization</label>
-                    <p class="setting-desc">Black & Grey is your active default theme. You can also customize your own color palette with the Theme Studio.</p>
+                    <p class="setting-desc">Black & Grey is your active default theme. You can also customize your own
+                        color palette with the Theme Studio.</p>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
-                        <button type="button" class="btn btn-primary" id="openCustomStudioFromSettingsBtn" style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="btn btn-primary" id="openCustomStudioFromSettingsBtn"
+                            style="display: flex; align-items: center; gap: 8px;">
                             <i data-lucide="palette"></i>
                             <span>Open Custom Theme Studio</span>
                         </button>
@@ -1351,17 +1469,20 @@
                     <label class="setting-title">Voice & Audio Settings</label>
                     <div class="slider-row">
                         <span>Speech Rate: <span id="speechRateVal">1.0x</span></span>
-                        <input type="range" id="speechRateSlider" min="0.7" max="1.5" step="0.1" value="1.0" class="custom-slider">
+                        <input type="range" id="speechRateSlider" min="0.7" max="1.5" step="0.1" value="1.0"
+                            class="custom-slider">
                     </div>
                     <div class="slider-row">
                         <span>UI Sound Effects Volume</span>
-                        <input type="range" id="sfxVolumeSlider" min="0" max="1" step="0.1" value="0.5" class="custom-slider">
+                        <input type="range" id="sfxVolumeSlider" min="0" max="1" step="0.1" value="0.5"
+                            class="custom-slider">
                     </div>
                 </div>
 
                 <div class="setting-group">
                     <label class="setting-title">Brain & API Management</label>
-                    <p class="setting-desc">Configure AI providers (Gemini, OpenAI, Groq) and memory knowledge in the Brain Hub.</p>
+                    <p class="setting-desc">Configure AI providers (Gemini, OpenAI, Groq) and memory knowledge in the
+                        Brain Hub.</p>
                     <button type="button" class="btn btn-secondary" id="openBrainFromSettingsBtn">
                         <i data-lucide="brain"></i>
                         <span>Open Brain & Knowledge Hub</span>
@@ -1370,8 +1491,11 @@
 
                 <div class="setting-group">
                     <label class="setting-title">Account & Session</label>
-                    <p class="setting-desc" id="settingsAccountDesc">Manage your active authentication session and credentials.</p>
-                    <button type="button" class="btn btn-secondary logout-action" id="settingsLogoutBtn" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);" onclick="window.handleLogout(event)">
+                    <p class="setting-desc" id="settingsAccountDesc">Manage your active authentication session and
+                        credentials.</p>
+                    <button type="button" class="btn btn-secondary logout-action" id="settingsLogoutBtn"
+                        style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);"
+                        onclick="window.handleLogout(event)">
                         <i data-lucide="log-out"></i>
                         <span id="settingsLogoutBtnText">Log Out of ShiviAI</span>
                     </button>
@@ -1414,14 +1538,19 @@
                             </div>
                             <span class="theme-active-badge"><i data-lucide="check"></i> Active</span>
                         </div>
-                        <p class="theme-card-desc">High-contrast obsidian darkness with electric cyan and neon magenta accents.</p>
+                        <p class="theme-card-desc">High-contrast obsidian darkness with electric cyan and neon magenta
+                            accents.</p>
                         <div class="theme-preview-strip" style="background: #0b0f19;">
                             <div class="theme-preview-dots">
-                                <span class="theme-color-dot" style="background: #06b6d4;" title="Primary: Cyan (#06b6d4)"></span>
-                                <span class="theme-color-dot" style="background: #ec4899;" title="Accent: Neon Pink (#ec4899)"></span>
-                                <span class="theme-color-dot" style="background: #0b0f19; border: 1px solid #233047;" title="Background: Obsidian Dark (#0b0f19)"></span>
+                                <span class="theme-color-dot" style="background: #06b6d4;"
+                                    title="Primary: Cyan (#06b6d4)"></span>
+                                <span class="theme-color-dot" style="background: #ec4899;"
+                                    title="Accent: Neon Pink (#ec4899)"></span>
+                                <span class="theme-color-dot" style="background: #0b0f19; border: 1px solid #233047;"
+                                    title="Background: Obsidian Dark (#0b0f19)"></span>
                             </div>
-                            <div class="theme-preview-gradient" style="background: linear-gradient(135deg, #06b6d4, #ec4899);"></div>
+                            <div class="theme-preview-gradient"
+                                style="background: linear-gradient(135deg, #06b6d4, #ec4899);"></div>
                         </div>
                     </div>
 
@@ -1434,14 +1563,19 @@
                             </div>
                             <span class="theme-active-badge"><i data-lucide="check"></i> Active</span>
                         </div>
-                        <p class="theme-card-desc">Deep cyber-botanical forest tones with luminous emerald & mint accents.</p>
+                        <p class="theme-card-desc">Deep cyber-botanical forest tones with luminous emerald & mint
+                            accents.</p>
                         <div class="theme-preview-strip" style="background: #061412;">
                             <div class="theme-preview-dots">
-                                <span class="theme-color-dot" style="background: #10b981;" title="Primary: Emerald (#10b981)"></span>
-                                <span class="theme-color-dot" style="background: #34d399;" title="Accent: Mint (#34d399)"></span>
-                                <span class="theme-color-dot" style="background: #061412; border: 1px solid #1a4d45;" title="Background: Deep Forest (#061412)"></span>
+                                <span class="theme-color-dot" style="background: #10b981;"
+                                    title="Primary: Emerald (#10b981)"></span>
+                                <span class="theme-color-dot" style="background: #34d399;"
+                                    title="Accent: Mint (#34d399)"></span>
+                                <span class="theme-color-dot" style="background: #061412; border: 1px solid #1a4d45;"
+                                    title="Background: Deep Forest (#061412)"></span>
                             </div>
-                            <div class="theme-preview-gradient" style="background: linear-gradient(135deg, #10b981, #34d399);"></div>
+                            <div class="theme-preview-gradient"
+                                style="background: linear-gradient(135deg, #10b981, #34d399);"></div>
                         </div>
                     </div>
 
@@ -1454,14 +1588,19 @@
                             </div>
                             <span class="theme-active-badge"><i data-lucide="check"></i> Active</span>
                         </div>
-                        <p class="theme-card-desc">Mystical midnight plum aura illuminated with electric cosmic violet and purple glows.</p>
+                        <p class="theme-card-desc">Mystical midnight plum aura illuminated with electric cosmic violet
+                            and purple glows.</p>
                         <div class="theme-preview-strip" style="background: #0d0b18;">
                             <div class="theme-preview-dots">
-                                <span class="theme-color-dot" style="background: #8b5cf6;" title="Primary: Electric Purple (#8b5cf6)"></span>
-                                <span class="theme-color-dot" style="background: #c084fc;" title="Accent: Violet (#c084fc)"></span>
-                                <span class="theme-color-dot" style="background: #0d0b18; border: 1px solid #3b2d66;" title="Background: Midnight Plum (#0d0b18)"></span>
+                                <span class="theme-color-dot" style="background: #8b5cf6;"
+                                    title="Primary: Electric Purple (#8b5cf6)"></span>
+                                <span class="theme-color-dot" style="background: #c084fc;"
+                                    title="Accent: Violet (#c084fc)"></span>
+                                <span class="theme-color-dot" style="background: #0d0b18; border: 1px solid #3b2d66;"
+                                    title="Background: Midnight Plum (#0d0b18)"></span>
                             </div>
-                            <div class="theme-preview-gradient" style="background: linear-gradient(135deg, #8b5cf6, #c084fc);"></div>
+                            <div class="theme-preview-gradient"
+                                style="background: linear-gradient(135deg, #8b5cf6, #c084fc);"></div>
                         </div>
                     </div>
 
@@ -1474,14 +1613,19 @@
                             </div>
                             <span class="theme-active-badge"><i data-lucide="check"></i> Active</span>
                         </div>
-                        <p class="theme-card-desc">Dark roasted espresso backdrops radiating warm golden hour amber and citrus fire.</p>
+                        <p class="theme-card-desc">Dark roasted espresso backdrops radiating warm golden hour amber and
+                            citrus fire.</p>
                         <div class="theme-preview-strip" style="background: #170d06;">
                             <div class="theme-preview-dots">
-                                <span class="theme-color-dot" style="background: #f59e0b;" title="Primary: Amber Gold (#f59e0b)"></span>
-                                <span class="theme-color-dot" style="background: #f97316;" title="Accent: Orange (#f97316)"></span>
-                                <span class="theme-color-dot" style="background: #170d06; border: 1px solid #5c3518;" title="Background: Dark Espresso (#170d06)"></span>
+                                <span class="theme-color-dot" style="background: #f59e0b;"
+                                    title="Primary: Amber Gold (#f59e0b)"></span>
+                                <span class="theme-color-dot" style="background: #f97316;"
+                                    title="Accent: Orange (#f97316)"></span>
+                                <span class="theme-color-dot" style="background: #170d06; border: 1px solid #5c3518;"
+                                    title="Background: Dark Espresso (#170d06)"></span>
                             </div>
-                            <div class="theme-preview-gradient" style="background: linear-gradient(135deg, #f59e0b, #f97316);"></div>
+                            <div class="theme-preview-gradient"
+                                style="background: linear-gradient(135deg, #f59e0b, #f97316);"></div>
                         </div>
                     </div>
 
@@ -1494,14 +1638,19 @@
                             </div>
                             <span class="theme-active-badge"><i data-lucide="check"></i> Active</span>
                         </div>
-                        <p class="theme-card-desc">Zero light bleed with pure true black and crisp silver & slate accents.</p>
+                        <p class="theme-card-desc">Zero light bleed with pure true black and crisp silver & slate
+                            accents.</p>
                         <div class="theme-preview-strip" style="background: #000000; border: 1px solid #27272a;">
                             <div class="theme-preview-dots">
-                                <span class="theme-color-dot" style="background: #e2e8f0;" title="Primary: Crisp Silver (#e2e8f0)"></span>
-                                <span class="theme-color-dot" style="background: #64748b;" title="Accent: Slate (#64748b)"></span>
-                                <span class="theme-color-dot" style="background: #000000; border: 1px solid #334155;" title="Background: Pure Black (#000000)"></span>
+                                <span class="theme-color-dot" style="background: #e2e8f0;"
+                                    title="Primary: Crisp Silver (#e2e8f0)"></span>
+                                <span class="theme-color-dot" style="background: #64748b;"
+                                    title="Accent: Slate (#64748b)"></span>
+                                <span class="theme-color-dot" style="background: #000000; border: 1px solid #334155;"
+                                    title="Background: Pure Black (#000000)"></span>
                             </div>
-                            <div class="theme-preview-gradient" style="background: linear-gradient(135deg, #e2e8f0, #64748b);"></div>
+                            <div class="theme-preview-gradient"
+                                style="background: linear-gradient(135deg, #e2e8f0, #64748b);"></div>
                         </div>
                     </div>
                 </div>
@@ -1527,7 +1676,8 @@
                     </div>
                     <div>
                         <h3>Custom Theme Studio</h3>
-                        <p class="modal-subtitle">Design your personalized color scheme with real-time live chat preview</p>
+                        <p class="modal-subtitle">Design your personalized color scheme with real-time live chat preview
+                        </p>
                     </div>
                 </div>
                 <button class="icon-btn close-modal-btn" id="closeCustomThemeBtn" title="Close">
@@ -1539,7 +1689,8 @@
                 <!-- Theme Presets Section -->
                 <div class="theme-studio-section">
                     <label class="setting-title">⚡ Quick Palette Presets</label>
-                    <p class="setting-desc">Click any preset palette to instantly load colors or use as your foundation.</p>
+                    <p class="setting-desc">Click any preset palette to instantly load colors or use as your foundation.
+                    </p>
                     <div class="preset-palettes-grid" id="presetPalettesGrid">
                         <!-- Presets dynamically generated in JS -->
                     </div>
@@ -1555,63 +1706,72 @@
                                 <label for="colorBgMain">Chat Background (Main)</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorBgMain" value="#09090b">
-                                    <input type="text" id="colorBgMainHex" class="hex-text-input" value="#09090b" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorBgMainHex" class="hex-text-input" value="#09090b"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorBgSecondary">Sidebar & Header</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorBgSecondary" value="#121215">
-                                    <input type="text" id="colorBgSecondaryHex" class="hex-text-input" value="#121215" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorBgSecondaryHex" class="hex-text-input" value="#121215"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorBgCard">Card & Surface</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorBgCard" value="#18181c">
-                                    <input type="text" id="colorBgCardHex" class="hex-text-input" value="#18181c" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorBgCardHex" class="hex-text-input" value="#18181c"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorPrimary">Primary Accent Color</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorPrimary" value="#f4f4f5">
-                                    <input type="text" id="colorPrimaryHex" class="hex-text-input" value="#f4f4f5" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorPrimaryHex" class="hex-text-input" value="#f4f4f5"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorUserBubble">User Chat Bubble</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorUserBubble" value="#27272a">
-                                    <input type="text" id="colorUserBubbleHex" class="hex-text-input" value="#27272a" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorUserBubbleHex" class="hex-text-input" value="#27272a"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorAiBubble">AI Chat Bubble</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorAiBubble" value="#18181c">
-                                    <input type="text" id="colorAiBubbleHex" class="hex-text-input" value="#18181c" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorAiBubbleHex" class="hex-text-input" value="#18181c"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorTextPrimary">Primary Text</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorTextPrimary" value="#f4f4f5">
-                                    <input type="text" id="colorTextPrimaryHex" class="hex-text-input" value="#f4f4f5" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorTextPrimaryHex" class="hex-text-input" value="#f4f4f5"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorTextMuted">Muted Text Tone</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorTextMuted" value="#71717a">
-                                    <input type="text" id="colorTextMutedHex" class="hex-text-input" value="#71717a" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorTextMutedHex" class="hex-text-input" value="#71717a"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                             <div class="color-pick-item">
                                 <label for="colorBorder">Border & Subtle Glow</label>
                                 <div class="color-input-combo">
                                     <input type="color" id="colorBorder" value="#52525b">
-                                    <input type="text" id="colorBorderHex" class="hex-text-input" value="#52525b" maxlength="7" spellcheck="false">
+                                    <input type="text" id="colorBorderHex" class="hex-text-input" value="#52525b"
+                                        maxlength="7" spellcheck="false">
                                 </div>
                             </div>
                         </div>
@@ -1623,7 +1783,8 @@
                         <div class="theme-live-preview-box" id="themeLivePreviewBox">
                             <div class="preview-header" id="prevHeader">
                                 <div class="preview-avatar" id="prevAvatar">S</div>
-                                <div class="preview-title" id="prevTitle">Shivi AI <span class="preview-badge" id="prevBadge">Preview</span></div>
+                                <div class="preview-title" id="prevTitle">Shivi AI <span class="preview-badge"
+                                        id="prevBadge">Preview</span></div>
                             </div>
                             <div class="preview-messages" id="prevMessages">
                                 <div class="preview-msg user-preview-msg" id="prevUserMsg">
@@ -1632,7 +1793,8 @@
                                 <div class="preview-msg ai-preview-msg" id="prevAiMsg">
                                     <div class="preview-ai-avatar" id="prevAiAvatar">S</div>
                                     <div class="preview-ai-content" id="prevAiContent">
-                                        <span>It looks fantastic! Sleek, modern, and completely personalized to your aesthetic taste. ✨</span>
+                                        <span>It looks fantastic! Sleek, modern, and completely personalized to your
+                                            aesthetic taste. ✨</span>
                                     </div>
                                 </div>
                             </div>
@@ -1685,13 +1847,22 @@
             <div class="modal-body image-studio-modal-body">
                 <div class="setting-group">
                     <label class="setting-title">What would you like to create?</label>
-                    <textarea id="imagePromptInput" class="custom-textarea" rows="3" placeholder="e.g. A cybernetic cat walking through neon-lit streets of futuristic Tokyo in rain, highly detailed, 8k resolution..."></textarea>
+                    <textarea id="imagePromptInput" class="custom-textarea" rows="3"
+                        placeholder="e.g. A cybernetic cat walking through neon-lit streets of futuristic Tokyo in rain, highly detailed, 8k resolution..."></textarea>
                     <div class="prompt-ideas-row">
                         <span class="prompt-idea-label">💡 Ideas:</span>
-                        <button type="button" class="prompt-idea-chip" data-prompt="A majestic glowing phoenix rising from dark obsidian ashes, 8k cinematic lighting, ultra-detailed">🔥 Phoenix</button>
-                        <button type="button" class="prompt-idea-chip" data-prompt="Futuristic hydroponic vertical laboratory floating in space orbit, neon glow, 3d render">🚀 Space Lab</button>
-                        <button type="button" class="prompt-idea-chip" data-prompt="Cozy cyberpunk coffee shop in rainy Kyoto at night, warm atmospheric lighting">☕ Cyber Cafe</button>
-                        <button type="button" class="prompt-idea-chip" data-prompt="Hyperrealistic close-up portrait of an astronaut on Mars reflecting the galaxy in helmet">👨‍🚀 Astronaut</button>
+                        <button type="button" class="prompt-idea-chip"
+                            data-prompt="A majestic glowing phoenix rising from dark obsidian ashes, 8k cinematic lighting, ultra-detailed">🔥
+                            Phoenix</button>
+                        <button type="button" class="prompt-idea-chip"
+                            data-prompt="Futuristic hydroponic vertical laboratory floating in space orbit, neon glow, 3d render">🚀
+                            Space Lab</button>
+                        <button type="button" class="prompt-idea-chip"
+                            data-prompt="Cozy cyberpunk coffee shop in rainy Kyoto at night, warm atmospheric lighting">☕
+                            Cyber Cafe</button>
+                        <button type="button" class="prompt-idea-chip"
+                            data-prompt="Hyperrealistic close-up portrait of an astronaut on Mars reflecting the galaxy in helmet">👨‍🚀
+                            Astronaut</button>
                     </div>
                 </div>
 
@@ -1721,7 +1892,8 @@
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="cancelImageGenBtn">Cancel</button>
-                <button type="button" class="btn btn-primary" id="submitImageGenBtn" style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" class="btn btn-primary" id="submitImageGenBtn"
+                    style="display: flex; align-items: center; gap: 8px;">
                     <i data-lucide="sparkles"></i>
                     <span>Generate Image</span>
                 </button>
@@ -1748,12 +1920,17 @@
             </div>
             <div class="modal-body" style="padding: 20px;">
                 <div class="form-group" style="margin-bottom: 16px;">
-                    <label class="form-label" style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Presentation Topic / Pitch:</label>
-                    <input type="text" id="pptTopicInput" class="custom-input" placeholder="e.g. Future of Generative AI & Automation" style="width: 100%;" />
+                    <label class="form-label"
+                        style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Presentation
+                        Topic / Pitch:</label>
+                    <input type="text" id="pptTopicInput" class="custom-input"
+                        placeholder="e.g. Future of Generative AI & Automation" style="width: 100%;" />
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
                     <div class="form-group">
-                        <label class="form-label" style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Slide Count:</label>
+                        <label class="form-label"
+                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Slide
+                            Count:</label>
                         <select id="pptSlideCountSelect" class="custom-select" style="width: 100%;">
                             <option value="auto" selected>✨ Dynamic (Auto-analyzed by AI Depth)</option>
                             <option value="5">5 Slides (Executive Briefing)</option>
@@ -1766,7 +1943,9 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="form-label" style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Visual Theme:</label>
+                        <label class="form-label"
+                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Visual
+                            Theme:</label>
                         <select id="pptThemeSelect" class="custom-select" style="width: 100%;">
                             <option value="modern_blue" selected>Modern Blue & Slate</option>
                             <option value="dark_amber">Dark Velvet & Amber</option>
@@ -1778,7 +1957,8 @@
             </div>
             <div class="modal-footer" style="padding: 14px 20px; display: flex; justify-content: flex-end; gap: 10px;">
                 <button type="button" class="btn btn-secondary" id="cancelPptModalBtn">Cancel</button>
-                <button type="button" class="btn btn-primary" id="startPptModalBtn" style="background: linear-gradient(135deg, #ea580c, #f97316); border: none;">
+                <button type="button" class="btn btn-primary" id="startPptModalBtn"
+                    style="background: linear-gradient(135deg, #ea580c, #f97316); border: none;">
                     <i data-lucide="sparkles"></i> Generate in Canvas
                 </button>
             </div>
@@ -1837,12 +2017,16 @@
                 <!-- Pane 1: Share Link Import -->
                 <div id="gdriveLinkPane" class="gdrive-pane active">
                     <div class="form-group" style="margin-bottom: 14px;">
-                        <label class="form-label" style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">
+                        <label class="form-label"
+                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">
                             Google Drive / Docs / Slides URL:
                         </label>
                         <div style="display: flex; gap: 8px;">
-                            <input type="url" id="gdriveLinkInput" class="custom-input" placeholder="https://drive.google.com/file/d/... or docs.google.com/presentation/d/..." style="flex: 1;" />
-                            <button type="button" class="btn btn-secondary btn-sm" id="gdrivePasteBtn" title="Paste from clipboard">
+                            <input type="url" id="gdriveLinkInput" class="custom-input"
+                                placeholder="https://drive.google.com/file/d/... or docs.google.com/presentation/d/..."
+                                style="flex: 1;" />
+                            <button type="button" class="btn btn-secondary btn-sm" id="gdrivePasteBtn"
+                                title="Paste from clipboard">
                                 <i data-lucide="clipboard"></i> Paste
                             </button>
                         </div>
@@ -1852,10 +2036,12 @@
                     </div>
 
                     <div class="form-group" style="margin-bottom: 14px;">
-                        <label class="form-label" style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">
+                        <label class="form-label"
+                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">
                             File Name / Label (Optional):
                         </label>
-                        <input type="text" id="gdriveFileNameInput" class="custom-input" placeholder="Auto-detected or enter custom name" style="width: 100%;" />
+                        <input type="text" id="gdriveFileNameInput" class="custom-input"
+                            placeholder="Auto-detected or enter custom name" style="width: 100%;" />
                     </div>
 
                     <!-- Live File Detection Card -->
@@ -1881,9 +2067,12 @@
                 <div id="gdrivePickerPane" class="gdrive-pane">
                     <div style="text-align: center; padding: 18px 10px;">
                         <div style="font-size: 2.5rem; margin-bottom: 8px;">☁️</div>
-                        <h4 style="font-weight: 600; margin-bottom: 6px; color: var(--text-primary);">Google Drive Picker API</h4>
-                        <p style="font-size: 0.82rem; color: var(--text-muted); max-width: 380px; margin: 0 auto 16px; line-height: 1.4;">
-                            Launch the official Google Drive Picker dialog to select files directly from your cloud storage.
+                        <h4 style="font-weight: 600; margin-bottom: 6px; color: var(--text-primary);">Google Drive
+                            Picker API</h4>
+                        <p
+                            style="font-size: 0.82rem; color: var(--text-muted); max-width: 380px; margin: 0 auto 16px; line-height: 1.4;">
+                            Launch the official Google Drive Picker dialog to select files directly from your cloud
+                            storage.
                         </p>
                         <button type="button" class="btn btn-primary" id="launchGdrivePickerBtn">
                             <i data-lucide="external-link"></i> Launch Drive Picker
@@ -1892,11 +2081,15 @@
 
                     <div style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
                         <details style="font-size: 0.78rem; color: var(--text-muted);">
-                            <summary style="cursor: pointer; font-weight: 600; color: #38bdf8;">⚙️ Configure Google Cloud Credentials (Optional)</summary>
+                            <summary style="cursor: pointer; font-weight: 600; color: #38bdf8;">⚙️ Configure Google
+                                Cloud Credentials (Optional)</summary>
                             <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
-                                <input type="text" id="gdriveApiKeyInput" class="custom-input" placeholder="Google API Developer Key" />
-                                <input type="text" id="gdriveClientIdInput" class="custom-input" placeholder="Google OAuth 2.0 Client ID" />
-                                <button type="button" class="btn btn-sm btn-secondary" id="saveGdriveCredsBtn" style="align-self: flex-start;">Save Credentials</button>
+                                <input type="text" id="gdriveApiKeyInput" class="custom-input"
+                                    placeholder="Google API Developer Key" />
+                                <input type="text" id="gdriveClientIdInput" class="custom-input"
+                                    placeholder="Google OAuth 2.0 Client ID" />
+                                <button type="button" class="btn btn-sm btn-secondary" id="saveGdriveCredsBtn"
+                                    style="align-self: flex-start;">Save Credentials</button>
                             </div>
                         </details>
                     </div>
@@ -1906,7 +2099,8 @@
     </div>
 
     <!-- Hidden file input for document & media attachment -->
-    <input type="file" id="fileAttachmentInput" style="display: none;" multiple accept="image/*,.png,.jpg,.jpeg,.webp,.pdf,.ppt,.pptx,.txt,.docx,.md,.csv,.json">
+    <input type="file" id="fileAttachmentInput" style="display: none;" multiple
+        accept="image/*,.png,.jpg,.jpeg,.webp,.pdf,.ppt,.pptx,.txt,.docx,.md,.csv,.json">
 
     <!-- ==========================================================================
          ShiviAI Authentication Overlay (Login / Signup / Password Recovery)
@@ -1930,7 +2124,8 @@
 
                 <div class="auth-brand-hero">
                     <h2>Your Next-Gen Intelligent Assistant &amp; Presentation Engine</h2>
-                    <p>Experience ultra-responsive AI chat, instant professional presentation deck generation, and high-fidelity visual studios in one unified workspace.</p>
+                    <p>Experience ultra-responsive AI chat, instant professional presentation deck generation, and
+                        high-fidelity visual studios in one unified workspace.</p>
                 </div>
 
                 <div class="auth-features-list">
@@ -1968,18 +2163,22 @@
             <!-- Right Glassmorphism Auth Form Card -->
             <div class="auth-card-pane">
                 <div class="auth-glass-card">
-                    <button type="button" class="auth-close-btn" id="closeAuthModalBtn" title="Close &amp; Continue as Guest">
+                    <button type="button" class="auth-close-btn" id="closeAuthModalBtn"
+                        title="Close &amp; Continue as Guest">
                         <i data-lucide="x"></i>
                     </button>
                     <!-- Tab Switcher (Sign In vs Quick Direct vs Create Account) -->
                     <div class="auth-tab-switcher" role="tablist">
-                        <button type="button" class="auth-tab-btn active" id="authTabLogin" role="tab" aria-selected="true" aria-controls="authLoginForm">
+                        <button type="button" class="auth-tab-btn active" id="authTabLogin" role="tab"
+                            aria-selected="true" aria-controls="authLoginForm">
                             <i data-lucide="log-in" style="width: 16px; height: 16px;"></i> Sign In
                         </button>
-                        <button type="button" class="auth-tab-btn" id="authTabDirect" role="tab" aria-selected="false" aria-controls="authDirectForm">
+                        <button type="button" class="auth-tab-btn" id="authTabDirect" role="tab" aria-selected="false"
+                            aria-controls="authDirectForm">
                             <i data-lucide="zap" style="width: 16px; height: 16px;"></i> Quick Direct
                         </button>
-                        <button type="button" class="auth-tab-btn" id="authTabSignup" role="tab" aria-selected="false" aria-controls="authSignupForm">
+                        <button type="button" class="auth-tab-btn" id="authTabSignup" role="tab" aria-selected="false"
+                            aria-controls="authSignupForm">
                             <i data-lucide="user-plus" style="width: 16px; height: 16px;"></i> Create Account
                         </button>
                     </div>
@@ -1998,11 +2197,13 @@
                         </div>
 
                         <div class="auth-input-group">
-                            <label for="loginEmail">Email Address</label>
+                            <label for="loginEmail">Gmail Address</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="mail" class="auth-input-icon"></i>
-                                <input type="email" id="loginEmail" name="email" placeholder="name@company.com" autocomplete="email" required>
+                                <input type="email" id="loginEmail" name="email" placeholder="username@gmail.com"
+                                    autocomplete="email" required>
                             </div>
+                            <div class="auth-field-feedback" id="loginEmailFeedback" aria-live="polite"></div>
                         </div>
 
                         <div class="auth-input-group">
@@ -2012,10 +2213,23 @@
                             </div>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="key" class="auth-input-icon"></i>
-                                <input type="password" id="loginPassword" name="password" placeholder="••••••••••••" autocomplete="current-password" required>
-                                <button type="button" class="auth-eye-btn" id="toggleLoginPassBtn" aria-label="Toggle password visibility" tabindex="-1">
+                                <input type="password" id="loginPassword" name="password"
+                                    placeholder="Enter your password" autocomplete="current-password" required>
+                                <button type="button" class="auth-eye-btn" id="toggleLoginPassBtn"
+                                    aria-label="Toggle password visibility" tabindex="-1">
                                     <i data-lucide="eye" id="toggleLoginPassIcon"></i>
                                 </button>
+                            </div>
+                            <!-- Real-Time Login Password Strength Meter -->
+                            <div class="pass-strength-container pass-strength-meter" id="loginPassStrengthContainer"
+                                style="display: none;">
+                                <div class="pass-strength-track">
+                                    <div class="pass-strength-fill" id="loginPassStrengthFill" style="width: 0%;"></div>
+                                </div>
+                                <div class="pass-strength-meta">
+                                    <span class="pass-strength-badge" id="loginPassStrengthText"></span>
+                                    <span class="pass-strength-hint" id="loginPassStrengthHint"></span>
+                                </div>
                             </div>
                         </div>
 
@@ -2037,7 +2251,7 @@
                         <div class="auth-demo-shortcut">
                             <button type="button" class="btn-demo-fill" id="btnDemoFill">
                                 <i data-lucide="zap" style="width: 14px; height: 14px; color: #06B6D4;"></i>
-                                <span>Quick Fill Demo Account (demo@shiviai.com)</span>
+                                <span>Quick Fill Demo Account (demo.shiviai@gmail.com)</span>
                             </button>
                         </div>
 
@@ -2048,16 +2262,21 @@
                         <div class="auth-social-grid">
                             <button type="button" class="btn-social-auth" id="btnGoogleAuth">
                                 <svg class="social-icon" viewBox="0 0 24 24" width="18" height="18">
-                                    <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z"/>
-                                    <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5.1 3.7-8.9z"/>
-                                    <path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.8 0-1.3.2-2.1.4-2.8L1.9 6.3C.7 8.7 0 10.3 0 12s.7 3.3 1.9 5.7l3.7-2.9z"/>
-                                    <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"/>
+                                    <path fill="#EA4335"
+                                        d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z" />
+                                    <path fill="#4285F4"
+                                        d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5.1 3.7-8.9z" />
+                                    <path fill="#FBBC05"
+                                        d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.8 0-1.3.2-2.1.4-2.8L1.9 6.3C.7 8.7 0 10.3 0 12s.7 3.3 1.9 5.7l3.7-2.9z" />
+                                    <path fill="#34A853"
+                                        d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z" />
                                 </svg>
                                 <span>Google</span>
                             </button>
                             <button type="button" class="btn-social-auth" id="btnGithubAuth">
                                 <svg class="social-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+                                    <path fill-rule="evenodd" clip-rule="evenodd"
+                                        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
                                 </svg>
                                 <span>GitHub</span>
                             </button>
@@ -2078,11 +2297,13 @@
                             <div class="auth-direct-inputs">
                                 <div class="auth-input-wrapper">
                                     <i data-lucide="user" class="auth-input-icon"></i>
-                                    <input type="text" id="directNameInput" placeholder="Your Name (e.g. Alex)" autocomplete="name">
+                                    <input type="text" id="directNameInput" placeholder="Your Name (e.g. Alex)"
+                                        autocomplete="name">
                                 </div>
                                 <div class="auth-input-wrapper">
                                     <i data-lucide="mail" class="auth-input-icon"></i>
-                                    <input type="email" id="directEmailInput" placeholder="Your Email (e.g. alex@company.com)" autocomplete="email">
+                                    <input type="email" id="directEmailInput"
+                                        placeholder="Your Gmail (e.g. alex.kumar@gmail.com)" autocomplete="email">
                                 </div>
                                 <button type="button" class="btn-direct-enter" id="btnDirectEnter">
                                     <i data-lucide="zap" style="width: 16px; height: 16px;"></i>
@@ -2096,7 +2317,8 @@
                     <form id="authDirectForm" class="auth-form" novalidate style="display: none;">
                         <div class="auth-header-text">
                             <h3>Instant Direct Access</h3>
-                            <p>Jump straight into ShiviAI with zero friction. No password or external OAuth setup required.</p>
+                            <p>Jump straight into ShiviAI with zero friction. No password or external OAuth setup
+                                required.</p>
                         </div>
 
                         <button type="button" class="btn-guest-auth" id="btnGuestAuthTab">
@@ -2113,16 +2335,19 @@
                             <label for="directFormName">Your Name</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="user" class="auth-input-icon"></i>
-                                <input type="text" id="directFormName" placeholder="e.g. Alex Morgan" autocomplete="name">
+                                <input type="text" id="directFormName" placeholder="e.g. Alex Morgan"
+                                    autocomplete="name">
                             </div>
                         </div>
 
                         <div class="auth-input-group">
-                            <label for="directFormEmail">Work or Personal Email</label>
+                            <label for="directFormEmail">Gmail Address</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="mail" class="auth-input-icon"></i>
-                                <input type="email" id="directFormEmail" placeholder="e.g. alex@company.com" autocomplete="email">
+                                <input type="email" id="directFormEmail" placeholder="e.g. alex.kumar@gmail.com"
+                                    autocomplete="email">
                             </div>
+                            <div class="auth-field-feedback" id="directFormEmailFeedback" aria-live="polite"></div>
                         </div>
 
                         <button type="submit" class="btn-auth-gradient" id="btnDirectSubmit">
@@ -2142,39 +2367,42 @@
                             <label for="signupName">Full Name</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="user" class="auth-input-icon"></i>
-                                <input type="text" id="signupName" name="name" placeholder="Alex Morgan" autocomplete="name" required>
+                                <input type="text" id="signupName" name="name" placeholder="Alex Morgan"
+                                    autocomplete="name" required>
                             </div>
                         </div>
 
                         <div class="auth-input-group">
-                            <label for="signupEmail">Work or Personal Email</label>
+                            <label for="signupEmail">Gmail Address</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="mail" class="auth-input-icon"></i>
-                                <input type="email" id="signupEmail" name="email" placeholder="alex@company.com" autocomplete="email" required>
+                                <input type="email" id="signupEmail" name="email" placeholder="alex.kumar@gmail.com"
+                                    autocomplete="email" required>
                             </div>
+                            <div class="auth-field-feedback" id="signupEmailFeedback" aria-live="polite"></div>
                         </div>
 
                         <div class="auth-input-group">
                             <label for="signupPassword">Password</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="key" class="auth-input-icon"></i>
-                                <input type="password" id="signupPassword" name="password" placeholder="At least 8 characters" autocomplete="new-password" required>
-                                <button type="button" class="auth-eye-btn" id="toggleSignupPassBtn" aria-label="Toggle password visibility" tabindex="-1">
+                                <input type="password" id="signupPassword" name="password"
+                                    placeholder="At least 8 characters" autocomplete="new-password" required>
+                                <button type="button" class="auth-eye-btn" id="toggleSignupPassBtn"
+                                    aria-label="Toggle password visibility" tabindex="-1">
                                     <i data-lucide="eye" id="toggleSignupPassIcon"></i>
                                 </button>
                             </div>
 
-                            <!-- Interactive Password Strength Indicator -->
-                            <div class="pass-strength-container" id="passStrengthContainer">
-                                <div class="pass-strength-bars">
-                                    <span class="pass-bar" id="passBar1"></span>
-                                    <span class="pass-bar" id="passBar2"></span>
-                                    <span class="pass-bar" id="passBar3"></span>
-                                    <span class="pass-bar" id="passBar4"></span>
+                            <!-- Interactive Password Strength Indicator (Low / Medium / Strong) -->
+                            <div class="pass-strength-container pass-strength-meter" id="passStrengthContainer"
+                                style="display: none;">
+                                <div class="pass-strength-track">
+                                    <div class="pass-strength-fill" id="passStrengthFill" style="width: 0%;"></div>
                                 </div>
-                                <div class="pass-strength-label">
-                                    <span>Strength: </span>
-                                    <strong id="passStrengthText">Too weak</strong>
+                                <div class="pass-strength-meta">
+                                    <span class="pass-strength-badge" id="passStrengthText"></span>
+                                    <span class="pass-strength-hint" id="passStrengthHint"></span>
                                 </div>
                             </div>
                         </div>
@@ -2183,7 +2411,8 @@
                             <label for="signupConfirmPassword">Confirm Password</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="shield-check" class="auth-input-icon"></i>
-                                <input type="password" id="signupConfirmPassword" name="confirmPassword" placeholder="Re-type password" autocomplete="new-password" required>
+                                <input type="password" id="signupConfirmPassword" name="confirmPassword"
+                                    placeholder="Re-type password" autocomplete="new-password" required>
                             </div>
                         </div>
 
@@ -2210,10 +2439,11 @@
                         </div>
 
                         <div class="auth-input-group">
-                            <label for="forgotEmail">Email Address</label>
+                            <label for="forgotEmail">Gmail Address</label>
                             <div class="auth-input-wrapper">
                                 <i data-lucide="mail" class="auth-input-icon"></i>
-                                <input type="email" id="forgotEmail" name="email" placeholder="alex@company.com" required>
+                                <input type="email" id="forgotEmail" name="email" placeholder="alex.kumar@gmail.com"
+                                    required>
                             </div>
                         </div>
 
@@ -2237,15 +2467,20 @@
     <!-- ==========================================================================
          ShiviAI Account Chooser Prompt Modal (Google & GitHub prompt=select_account)
          ========================================================================== -->
-    <div id="accountChooserModal" class="account-chooser-overlay" role="dialog" aria-modal="true" aria-labelledby="chooserTitle" style="display: none;">
+    <div id="accountChooserModal" class="account-chooser-overlay" role="dialog" aria-modal="true"
+        aria-labelledby="chooserTitle" style="display: none;">
         <div class="account-chooser-card">
             <div class="account-chooser-header">
                 <div class="chooser-brand-badge" id="chooserBrandBadge">
                     <svg class="chooser-brand-icon" id="chooserBrandSvg" viewBox="0 0 24 24" width="24" height="24">
-                        <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z"/>
-                        <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5.1 3.7-8.9z"/>
-                        <path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.8 0-1.3.2-2.1.4-2.8L1.9 6.3C.7 8.7 0 10.3 0 12s.7 3.3 1.9 5.7l3.7-2.9z"/>
-                        <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"/>
+                        <path fill="#EA4335"
+                            d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z" />
+                        <path fill="#4285F4"
+                            d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5.1 3.7-8.9z" />
+                        <path fill="#FBBC05"
+                            d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.8 0-1.3.2-2.1.4-2.8L1.9 6.3C.7 8.7 0 10.3 0 12s.7 3.3 1.9 5.7l3.7-2.9z" />
+                        <path fill="#34A853"
+                            d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z" />
                     </svg>
                 </div>
                 <div class="chooser-titles">
@@ -2316,7 +2551,8 @@
     <!-- ================================================================= -->
     <!-- GEMINI / CHATGPT STYLE LIVE CONTINUOUS VOICE CONVERSATION OVERLAY -->
     <!-- ================================================================= -->
-    <div class="voice-overlay-backdrop" id="voiceOverlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Live Voice Conversation">
+    <div class="voice-overlay-backdrop" id="voiceOverlay" style="display: none;" role="dialog" aria-modal="true"
+        aria-label="Live Voice Conversation">
         <div class="voice-overlay-container">
             <!-- 1. Top Bar / Controls -->
             <header class="voice-overlay-header">
@@ -2350,7 +2586,8 @@
                     </div>
 
                     <!-- Close / Exit Overlay Button -->
-                    <button type="button" class="voice-icon-btn voice-close-btn" id="voiceCloseBtn" title="Exit Live Voice Mode (Esc)">
+                    <button type="button" class="voice-icon-btn voice-close-btn" id="voiceCloseBtn"
+                        title="Exit Live Voice Mode (Esc)">
                         <i data-lucide="x"></i>
                     </button>
                 </div>
@@ -2365,7 +2602,9 @@
 
                 <!-- Glowing Morphing Multi-Ring Visualizer Orb -->
                 <div class="voice-orb-wrapper" id="voiceOrbWrapper">
-                    <div class="voice-orb-container state-idle" id="voiceOrbContainer" title="Click to barge-in or interrupt" tabindex="0" role="button" aria-label="Voice Visualizer Orb">
+                    <div class="voice-orb-container state-idle" id="voiceOrbContainer"
+                        title="Click to barge-in or interrupt" tabindex="0" role="button"
+                        aria-label="Voice Visualizer Orb">
                         <div class="orb-ring ring-outer"></div>
                         <div class="orb-ring ring-middle"></div>
                         <div class="orb-ring ring-inner"></div>
@@ -2415,25 +2654,29 @@
                 </button>
 
                 <!-- Manual Done Speaking / Send Now -->
-                <button type="button" class="voice-dock-btn voice-dock-send" id="voiceDoneSpeakingBtn" title="Done Speaking (Send Immediately)">
+                <button type="button" class="voice-dock-btn voice-dock-send" id="voiceDoneSpeakingBtn"
+                    title="Done Speaking (Send Immediately)">
                     <i data-lucide="send"></i>
                     <span class="dock-btn-label">Done</span>
                 </button>
 
                 <!-- Barge-in / Interrupt Bot Speech -->
-                <button type="button" class="voice-dock-btn voice-dock-interrupt" id="voiceInterruptBtn" title="Interrupt Shivi (Barge-in)">
+                <button type="button" class="voice-dock-btn voice-dock-interrupt" id="voiceInterruptBtn"
+                    title="Interrupt Shivi (Barge-in)">
                     <i data-lucide="square"></i>
                     <span class="dock-btn-label">Interrupt</span>
                 </button>
 
                 <!-- Pause / Resume Hands-Free Loop -->
-                <button type="button" class="voice-dock-btn" id="voicePauseResumeBtn" title="Pause or Resume Conversation">
+                <button type="button" class="voice-dock-btn" id="voicePauseResumeBtn"
+                    title="Pause or Resume Conversation">
                     <i data-lucide="pause" id="voicePauseResumeIcon"></i>
                     <span class="dock-btn-label" id="voicePauseResumeLabel">Pause</span>
                 </button>
 
                 <!-- End Session -->
-                <button type="button" class="voice-dock-btn voice-dock-end" id="voiceEndSessionBtn" title="End Live Voice Session">
+                <button type="button" class="voice-dock-btn voice-dock-end" id="voiceEndSessionBtn"
+                    title="End Live Voice Session">
                     <i data-lucide="phone-off"></i>
                     <span class="dock-btn-label">End</span>
                 </button>
@@ -2481,4 +2724,5 @@
         }
     </script>
 </body>
+
 </html>
