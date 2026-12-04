@@ -439,6 +439,15 @@ class ChatRequest(BaseModel):
     systemPrompt: Optional[str] = None
     knowledgeContext: Optional[str] = None
     attachments: Optional[List[Dict[str, Any]]] = None
+    voice_mode: bool = False
+    mode: Optional[str] = None
+
+class StudyMaterialRequest(BaseModel):
+    topic: str
+    level: str = "B.Tech / Exam Prep"
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    apiKey: Optional[str] = None
 
 class ImageRequest(BaseModel):
     prompt: str
@@ -590,12 +599,21 @@ PERSONA_PROMPTS = {
     "speed": f"{BASE_PERSONA} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark."
 }
 
-def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None) -> str:
-    # Auto-activate Educational Tutor Engine if persona is study OR if academic intent is detected in user query
-    if persona == "study" or (user_msg and is_academic_query(user_msg)):
+VOICE_CONVERSATION_DIRECTIVE = (
+    "\n\n[VOICE CONVERSATION MODE]: You are speaking live in a hands-free phone call with the user. "
+    "Keep answers natural, warm, clear, and concise (1 to 3 crisp spoken sentences) for spoken voice conversation "
+    "unless the user explicitly asks for deep details. NEVER output markdown headers (#), bullet points, tables, "
+    "asterisks, or fenced code blocks."
+)
+
+def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None, voice_mode: bool = False) -> str:
+    # Auto-activate Educational Tutor Engine if persona is study OR if academic intent is detected (when not in short spoken voice call)
+    if not voice_mode and (persona == "study" or (user_msg and is_academic_query(user_msg))):
         prompt = f"{BASE_PERSONA}\n\n{STUDY_TUTOR_PROMPT}"
     else:
         prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["companion"])
+    if voice_mode:
+        prompt += VOICE_CONVERSATION_DIRECTIVE
     if custom_system:
         prompt += f"\nGlobal Custom Instructions: {custom_system}"
     if knowledge_context:
@@ -1038,7 +1056,8 @@ async def chat_endpoint(req: ChatRequest):
     env = load_env_dict()
     provider = req.provider or env.get("DEFAULT_PROVIDER", "auto")
     persona = req.persona or "companion"
-    system_prompt = build_system_prompt(persona, req.systemPrompt, req.knowledgeContext, user_msg)
+    is_voice_mode = bool(req.voice_mode or (req.mode and req.mode.lower() == "voice"))
+    system_prompt = build_system_prompt(persona, req.systemPrompt, req.knowledgeContext, user_msg, voice_mode=is_voice_mode)
 
     keys = {
         "gemini": req.apiKey if (req.apiKey and provider == "gemini") else env.get("GEMINI_API_KEY", ""),
@@ -1215,6 +1234,402 @@ async def chat_stream_endpoint(req: ChatRequest):
         yield f"data: {json.dumps({'chunk': '', 'done': True, 'provider': chat_result.get('provider')})}\n\n"
 
     return StreamingResponse(token_generator(), media_type="text/event-stream")
+
+
+# ---------------------------------------------------------------------------
+# API: Dedicated Study Tutor Material & 5-MCQ Quiz Generator
+# ---------------------------------------------------------------------------
+def _estimate_reading_time(markdown_text: str) -> str:
+    words = len(re.findall(r"\S+", markdown_text or ""))
+    mins = max(2, min(18, math.ceil(words / 180)))
+    return f"~{mins} min read"
+
+
+def _build_fallback_study_material(topic: str, level: str) -> Dict[str, Any]:
+    clean_topic = (topic or "Core Computing Concept").strip()
+    lower = clean_topic.lower()
+
+    if "binary search tree" in lower or "bst" in lower:
+        md = (
+            f"## 1. Core Concept (Simple Intuition)\n\n"
+            f"A **Binary Search Tree (BST)** is an ordered binary tree designed for fast lookup, insertion, and deletion. "
+            f"Imagine looking up a word in a dictionary: at every page you inspect, words alphabetically earlier go to the left "
+            f"and words alphabetically later go to the right, cutting the search space roughly in half at each step.\n\n"
+            f"## 2. Formulas & Rules\n\n"
+            f"- **BST Ordering Invariant:** For every node $x$, all keys in `left(x)` satisfy $k < x.\\text{{key}}$ and all keys in `right(x)` satisfy $k > x.\\text{{key}}$.\n"
+            f"- **Inorder Traversal Rule:** Visiting nodes in **Left $\\rightarrow$ Root $\\rightarrow$ Right** order always yields keys in sorted ascending order.\n"
+            f"- **Time Complexity Summary:**\n\n"
+            f"| Operation | Average Case (Balanced) | Worst Case (Skewed) | Formula |\n"
+            f"|---|---|---|---|\n"
+            f"| Search / Lookup | $O(\\log n)$ | $O(n)$ | $T(n) = T(n/2) + O(1)$ |\n"
+            f"| Insert | $O(\\log n)$ | $O(n)$ | $O(h)$ where $h$ is height |\n"
+            f"| Delete | $O(\\log n)$ | $O(n)$ | Replace 2-child node with inorder successor |\n\n"
+            f"## 3. Step-by-Step Example\n\n"
+            f"Consider inserting keys `[50, 30, 70, 20, 40, 60]` into an empty BST:\n\n"
+            f"1. Insert `50` as the root.\n"
+            f"2. Insert `30`: since $30 < 50$, place it as `50.left`.\n"
+            f"3. Insert `70`: since $70 > 50$, place it as `50.right`.\n"
+            f"4. Insert `20` and `40`: compare against root `50` (go left) and then compare against `30` (`20` goes left, `40` goes right).\n\n"
+            f"```python\n"
+            f"class Node:\n"
+            f"    def __init__(self, key):\n"
+            f"        self.key = key\n"
+            f"        self.left = None\n"
+            f"        self.right = None\n\n"
+            f"def insert(root, key):\n"
+            f"    if root is None:\n"
+            f"        return Node(key)\n"
+            f"    if key < root.key:\n"
+            f"        root.left = insert(root.left, key)\n"
+            f"    elif key > root.key:\n"
+            f"        root.right = insert(root.right, key)\n"
+            f"    return root\n"
+            f"```\n\n"
+            f"## 4. Exam Viva Q&A\n\n"
+            f"- **Q1: Which traversal prints a BST in sorted order?** — Inorder traversal (`Left -> Root -> Right`).\n"
+            f"- **Q2: When does a BST degrade to $O(n)$ height?** — When sorted or reverse-sorted elements are inserted sequentially without balancing.\n"
+            f"- **Q3: How do you delete a node with two children?** — Replace its key with either its **inorder successor** (smallest node in the right subtree) or inorder predecessor, then delete that replacement node.\n"
+        )
+        quiz = [
+            {
+                "question": "Which tree traversal visits the keys of a Binary Search Tree in ascending sorted order?",
+                "options": ["Preorder traversal", "Inorder traversal", "Postorder traversal", "Level-order traversal"],
+                "correctIndex": 1,
+                "explanation": "Inorder traversal processes Left, then Root, then Right, matching the BST invariant Left < Root < Right."
+            },
+            {
+                "question": "What is the worst-case time complexity of searching for a key in an unbalanced BST with n nodes?",
+                "options": ["O(1)", "O(log n)", "O(n)", "O(n log n)"],
+                "correctIndex": 2,
+                "explanation": "Inserting sorted elements creates a skewed chain of height n - 1, making search O(n)."
+            },
+            {
+                "question": "When deleting a BST node that has two non-null children, which node commonly replaces it?",
+                "options": ["Any leaf node in the tree", "The root node", "Its inorder successor or predecessor", "Its immediate parent"],
+                "correctIndex": 2,
+                "explanation": "The inorder successor (minimum of right subtree) or predecessor (maximum of left subtree) preserves the BST ordering property."
+            },
+            {
+                "question": "If the root key of a BST is 45, where must key 38 be inserted?",
+                "options": ["Right subtree of 45", "Left subtree of 45", "As the new root", "At level 0 only"],
+                "correctIndex": 1,
+                "explanation": "Because 38 < 45, it belongs strictly inside the left subtree."
+            },
+            {
+                "question": "What is the recurrence for average-case search in a height-balanced BST?",
+                "options": ["T(n) = T(n-1) + O(1)", "T(n) = 2T(n/2) + O(n)", "T(n) = T(n/2) + O(1)", "T(n) = O(n^2)"],
+                "correctIndex": 2,
+                "explanation": "Each comparison eliminates roughly half of the remaining keys, giving O(log n) steps."
+            }
+        ]
+    elif "dijkstra" in lower:
+        md = (
+            f"## 1. Core Concept (Simple Intuition)\n\n"
+            f"**Dijkstra's Algorithm** finds the shortest path from one starting node (source) to all other reachable nodes in a weighted graph with **non-negative edge weights**. "
+            f"Think of pouring water onto a road map at your home: water expands outward along the shortest roads first, permanently settling each intersection the first moment the wavefront reaches it.\n\n"
+            f"## 2. Formulas & Rules\n\n"
+            f"- **Edge Relaxation Condition:** For directed edge $(u, v)$ with weight $w(u, v) \\ge 0$:\n\n"
+            f"$$d[v] = \\min\\big(d[v],\\; d[u] + w(u, v)\\big)$$\n\n"
+            f"- **Non-Negativity Rule:** Every weight must satisfy $w(u, v) \\ge 0$; otherwise an already finalized vertex could later discover a cheaper path.\n"
+            f"- **Time & Space Complexity:** Using a binary min-heap priority queue, time complexity is $O((V + E)\\log V)$ and auxiliary space is $O(V + E)$.\n\n"
+            f"| Algorithm | Negative Weights Allowed? | Complexity (Adj. List) |\n"
+            f"|---|---|---|\n"
+            f"| Dijkstra | No ($w \\ge 0$) | $O((V + E)\\log V)$ |\n"
+            f"| Bellman-Ford | Yes (detects neg. cycles) | $O(VE)$ |\n\n"
+            f"## 3. Step-by-Step Example\n\n"
+            f"```python\n"
+            f"import heapq\n\n"
+            f"def dijkstra(graph, start):\n"
+            f"    dist = {{node: float('inf') for node in graph}}\n"
+            f"    dist[start] = 0\n"
+            f"    pq = [(0, start)]\n"
+            f"    while pq:\n"
+            f"        cur_d, u = heapq.heappop(pq)\n"
+            f"        if cur_d > dist[u]:\n"
+            f"            continue\n"
+            f"        for v, w in graph[u]:\n"
+            f"            if cur_d + w < dist[v]:\n"
+            f"                dist[v] = cur_d + w\n"
+            f"                heapq.heappush(pq, (dist[v], v))\n"
+            f"    return dist\n"
+            f"```\n\n"
+            f"## 4. Exam Viva Q&A\n\n"
+            f"- **Q1: Why does Dijkstra fail on negative edge weights?** — Because greedy selection assumes distance never shrinks once a vertex is popped as minimum.\n"
+            f"- **Q2: Which data structure optimizes sparse graphs?** — A binary min-heap (or Fibonacci heap theoretically) with adjacency lists.\n"
+            f"- **Q3: What is edge relaxation?** — Testing whether routing through $u$ strictly improves the best known distance $d[v]$.\n"
+        )
+        quiz = [
+            {
+                "question": "Which assumption must hold for Dijkstra's algorithm to guarantee shortest paths?",
+                "options": ["Graph must be acyclic", "All edge weights must be non-negative", "Graph must be complete", "Edges must have unit weights"],
+                "correctIndex": 1,
+                "explanation": "Greedy finalization is valid only when edge weights are >= 0."
+            },
+            {
+                "question": "What is the time complexity of Dijkstra's algorithm with an adjacency list and binary min-heap?",
+                "options": ["O(V^3)", "O((V + E) log V)", "O(V * E)", "O(V + E)"],
+                "correctIndex": 1,
+                "explanation": "Up to E relaxations push to a heap of size O(V), costing O((V + E) log V)."
+            },
+            {
+                "question": "Which formula defines the edge relaxation step for edge (u, v) of weight w?",
+                "options": ["d[v] = max(d[v], d[u] + w)", "d[v] = min(d[v], d[u] + w)", "d[u] = d[v] - w", "d[v] = w"],
+                "correctIndex": 1,
+                "explanation": "If d[u] + w < d[v], d[v] is updated to the shorter path cost."
+            },
+            {
+                "question": "Which algorithm handles negative edge weights safely instead of Dijkstra?",
+                "options": ["Kruskal's Algorithm", "Bellman-Ford Algorithm", "Prim's Algorithm", "BFS"],
+                "correctIndex": 1,
+                "explanation": "Bellman-Ford relaxes all edges V - 1 times and detects negative-weight cycles."
+            },
+            {
+                "question": "Dijkstra's algorithm belongs to which algorithmic paradigm?",
+                "options": ["Backtracking", "Divide and Conquer", "Greedy Method", "Randomized"],
+                "correctIndex": 2,
+                "explanation": "It greedily selects the unvisited vertex with minimum tentative distance."
+            }
+        ]
+    else:
+        md = (
+            f"## 1. Core Concept (Simple Intuition)\n\n"
+            f"**{clean_topic}** ({level}) is an essential foundational concept best understood by breaking it into first principles: "
+            f"what problem it solves, the invariant rules that keep it consistent, and how each step transforms inputs into predictable outcomes. "
+            f"Think of it like a well-organized blueprint where each component has a dedicated constraint and clear measurable efficiency.\n\n"
+            f"## 2. Formulas & Rules\n\n"
+            f"- **Core Definition:** Identify the primary state variables, constraints, and boundary conditions governing **{clean_topic}**.\n"
+            f"- **Key Relationship:** When modeling scale or performance, express cost as $T(n) = \\sum_{{i=1}}^{{k}} c_i \\cdot f_i(n)$ and verify base cases cleanly.\n\n"
+            f"| Aspect | Practical Behavior | Exam Focus |\n"
+            f"|---|---|---|\n"
+            f"| Core Purpose | Solves structured problem reliably | State definition & assumptions |\n"
+            f"| Invariant Rule | Preserves correctness across steps | Boundary & edge-case checks |\n"
+            f"| Efficiency | Balances time vs memory trade-offs | Big-O / derivation steps |\n\n"
+            f"## 3. Step-by-Step Example\n\n"
+            f"1. **Step 1 — Setup:** Define inputs, initial state, and assumptions for **{clean_topic}**.\n"
+            f"2. **Step 2 — Apply Core Rule:** Trace one concrete transition carefully and verify invariants hold.\n"
+            f"3. **Step 3 — Verify Result:** Check edge cases (empty/zero/extreme values) to confirm accuracy.\n\n"
+            f"```python\n"
+            f"# Structured template workflow for {clean_topic}\n"
+            f"def solve_example(items):\n"
+            f"    \"\"\"Demonstrates clean O(n) single-pass verification.\"\"\"\n"
+            f"    result = []\n"
+            f"    for idx, val in enumerate(items):\n"
+            f"        result.append((idx, val))\n"
+            f"    return result\n"
+            f"```\n\n"
+            f"## 4. Exam Viva Q&A\n\n"
+            f"- **Q1: Why is {clean_topic} important in {level}?** — It establishes a systematic, testable framework that scales reliably across real problem sets.\n"
+            f"- **Q2: What common edge case trips students up?** — Forgetting boundary conditions such as empty inputs, zero denominators, or degenerate cases.\n"
+            f"- **Q3: How can you verify an answer on an exam?** — Plug a small toy input back into the core invariant or equation to confirm both sides match.\n"
+        )
+        quiz = [
+            {
+                "question": f"What is the best first step when analyzing or solving a problem involving {clean_topic}?",
+                "options": [
+                    "Skip assumptions and guess the output",
+                    "Identify inputs, constraints, and core invariant rules",
+                    "Ignore boundary edge cases",
+                    "Memorize without verifying units or complexity"
+                ],
+                "correctIndex": 1,
+                "explanation": "Clearly stating constraints, assumptions, and invariants prevents edge-case errors in exams."
+            },
+            {
+                "question": f"Which section helps confirm correctness before finalizing an answer on {clean_topic}?",
+                "options": [
+                    "Removing step-by-step intermediate calculations",
+                    "Testing with a small base case or concrete example",
+                    "Avoiding comparison tables",
+                    "Dropping units and complexity notation"
+                ],
+                "correctIndex": 1,
+                "explanation": "Tracing a small concrete example immediately reveals off-by-one or formula mistakes."
+            },
+            {
+                "question": "Why are comparison tables useful in exam revision?",
+                "options": [
+                    "They make notes longer without structure",
+                    "They contrast trade-offs, preconditions, and complexity side by side",
+                    "They replace mathematical notation completely",
+                    "They only work for non-technical subjects"
+                ],
+                "correctIndex": 1,
+                "explanation": "Side-by-side tables sharpen recall for 'Difference Between' and viva questions."
+            },
+            {
+                "question": "In algorithm and system analysis, what does Big-O notation capture?",
+                "options": [
+                    "Exact CPU clock speed in GHz",
+                    "Asymptotic upper bound on growth rate as input size n increases",
+                    "Total lines of code in a file",
+                    "Monitor resolution"
+                ],
+                "correctIndex": 1,
+                "explanation": "Big-O measures how time or space scales asymptotically with input size n."
+            },
+            {
+                "question": "What should you always check after solving a numerical or algorithmic example?",
+                "options": [
+                    "Ignore signs and constraints",
+                    "Verify boundary conditions and units/complexity bounds",
+                    "Erase intermediate derivation steps",
+                    "Assume average case equals worst case"
+                ],
+                "correctIndex": 1,
+                "explanation": "Verifying boundary conditions and complexity/units guarantees full exam credit."
+            }
+        ]
+
+    return {
+        "success": True,
+        "topic": clean_topic,
+        "level": level,
+        "readingTime": _estimate_reading_time(md),
+        "markdown": md,
+        "quiz": quiz,
+        "provider": "builtin",
+        "model": "shivi-study-engine",
+    }
+
+
+def _parse_study_material_payload(raw_text: str, topic: str, level: str) -> Optional[Dict[str, Any]]:
+    if not raw_text or not raw_text.strip():
+        return None
+    text = raw_text.strip()
+    quiz: List[Dict[str, Any]] = []
+    markdown = text
+
+    # Look for delimited quiz block ---QUIZ_JSON--- ... ---END_QUIZ_JSON--- or trailing JSON array/object
+    quiz_match = re.search(r"---QUIZ_JSON---\s*([\s\S]*?)\s*---END_QUIZ_JSON---", text, re.IGNORECASE)
+    if quiz_match:
+        markdown = (text[:quiz_match.start()] + text[quiz_match.end():]).strip()
+        json_candidate = re.sub(r"^```(?:json)?|```$", "", quiz_match.group(1).strip(), flags=re.IGNORECASE | re.MULTILINE).strip()
+        try:
+            parsed = json.loads(json_candidate)
+            if isinstance(parsed, list):
+                quiz = parsed
+            elif isinstance(parsed, dict) and isinstance(parsed.get("quiz"), list):
+                quiz = parsed["quiz"]
+        except Exception:
+            quiz = []
+    elif text.startswith("{"):
+        cleaned = re.sub(r"^```(?:json)?|```$", "", text, flags=re.IGNORECASE | re.MULTILINE).strip()
+        try:
+            obj = json.loads(cleaned)
+            if isinstance(obj, dict) and obj.get("markdown"):
+                markdown = str(obj["markdown"]).strip()
+                if isinstance(obj.get("quiz"), list):
+                    quiz = obj["quiz"]
+        except Exception:
+            pass
+
+    normalized_quiz = []
+    for item in quiz[:5]:
+        if not isinstance(item, dict):
+            continue
+        q = str(item.get("question") or "").strip()
+        opts = [str(o).strip() for o in (item.get("options") or []) if str(o).strip()]
+        if not q or len(opts) < 2:
+            continue
+        while len(opts) < 4:
+            opts.append(f"Option {chr(65 + len(opts))}")
+        try:
+            ci = int(item.get("correctIndex", 0))
+        except Exception:
+            ci = 0
+        if ci < 0 or ci >= len(opts[:4]):
+            ci = 0
+        normalized_quiz.append({
+            "question": q,
+            "options": opts[:4],
+            "correctIndex": ci,
+            "explanation": str(item.get("explanation") or "Review the core concept and rules above.").strip()
+        })
+
+    if len(markdown) < 120:
+        return None
+    if len(normalized_quiz) < 3:
+        fallback = _build_fallback_study_material(topic, level)
+        normalized_quiz = fallback["quiz"]
+
+    return {
+        "success": True,
+        "topic": topic,
+        "level": level,
+        "readingTime": _estimate_reading_time(markdown),
+        "markdown": markdown,
+        "quiz": normalized_quiz,
+    }
+
+
+@app.post("/api/study/material")
+async def generate_study_material(req: StudyMaterialRequest):
+    topic = (req.topic or "").strip()
+    if not topic:
+        raise HTTPException(status_code=400, detail="Topic is required.")
+    level = (req.level or "B.Tech / Exam Prep").strip()
+
+    env = load_env_dict()
+    provider = req.provider or env.get("DEFAULT_PROVIDER", "auto")
+    keys = {
+        "gemini": req.apiKey if (req.apiKey and provider == "gemini") else env.get("GEMINI_API_KEY", ""),
+        "groq": req.apiKey if (req.apiKey and provider == "groq") else env.get("GROQ_API_KEY", ""),
+        "openai": req.apiKey if (req.apiKey and provider == "openai") else env.get("OPENAI_API_KEY", ""),
+        "openrouter": req.apiKey if (req.apiKey and provider == "openrouter") else env.get("OPENROUTER_API_KEY", ""),
+    }
+
+    study_system = (
+        "You are ShiviAI Academic Tutor — an expert educator and Notion-grade textbook author. "
+        "Write a clear, thorough, exam-ready study chapter in Markdown with proper LaTeX ($...$ and $$...$$). "
+        "You MUST use these exact four level-2 Markdown headings so Table of Contents jump links match:\n"
+        "## 1. Core Concept\n"
+        "## 2. Formulas & Rules\n"
+        "## 3. Step-by-Step Example\n"
+        "## 4. Exam Viva Q&A\n\n"
+        "Include comparison tables and clean commented code where applicable. "
+        "At the very end AFTER the Markdown article, output EXACTLY 5 multiple-choice questions inside:\n"
+        "---QUIZ_JSON---\n"
+        '[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"..."}]\n'
+        "---END_QUIZ_JSON---"
+    )
+    user_prompt = f"Create a complete, exam-ready study guide and 5-question quiz on '{topic}' tailored for level: {level}."
+
+    if provider in ("auto", "builtin"):
+        if keys["groq"]: provider = "groq"
+        elif keys["gemini"]: provider = "gemini"
+        elif keys["openai"]: provider = "openai"
+        elif keys["openrouter"]: provider = "openrouter"
+        else: provider = "builtin"
+
+    attempts = []
+    if provider == "groq" and keys["groq"]:
+        attempts.append(("groq", lambda: call_groq(keys["groq"], req.model or "openai/gpt-oss-20b", study_system, user_prompt, [])))
+    elif provider == "gemini" and keys["gemini"]:
+        attempts.append(("gemini", lambda: call_gemini(keys["gemini"], req.model or "gemini-1.5-flash", study_system, user_prompt, [])))
+    elif provider == "openai" and keys["openai"]:
+        attempts.append(("openai", lambda: call_openai(keys["openai"], req.model or "gpt-4o-mini", study_system, user_prompt, [])))
+    elif provider == "openrouter" and keys["openrouter"]:
+        attempts.append(("openrouter", lambda: call_openrouter(keys["openrouter"], req.model or "qwen/qwen3.8-27b:free", study_system, user_prompt, [])))
+
+    if keys["groq"] and provider != "groq":
+        attempts.append(("groq", lambda: call_groq(keys["groq"], "openai/gpt-oss-20b", study_system, user_prompt, [])))
+    if keys["gemini"] and provider != "gemini":
+        attempts.append(("gemini", lambda: call_gemini(keys["gemini"], "gemini-1.5-flash", study_system, user_prompt, [])))
+    if keys["openai"] and provider != "openai":
+        attempts.append(("openai", lambda: call_openai(keys["openai"], "gpt-4o-mini", study_system, user_prompt, [])))
+
+    for prov_name, runner in attempts:
+        try:
+            raw_reply = await runner()
+            parsed = _parse_study_material_payload(raw_reply, topic, level)
+            if parsed:
+                parsed["provider"] = prov_name
+                parsed["model"] = req.model or prov_name
+                return parsed
+        except Exception as e:
+            logger.warning(f"[Study Material Cascade] {prov_name} failed: {e}")
+
+    return _build_fallback_study_material(topic, level)
 
 # ---------------------------------------------------------------------------
 # API: Image Generation Endpoint

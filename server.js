@@ -190,8 +190,10 @@ function loadEnv() {
                         val = val.slice(1, -1);
                     }
                     if (key) {
-                        env[key] = val;
-                        process.env[key] = val;
+                        if (key !== 'PORT' || !process.env.PORT) {
+                            env[key] = val;
+                            process.env[key] = val;
+                        }
                     }
                 }
             }
@@ -2714,6 +2716,212 @@ if (req.method === 'GET' && pathname === '/api/search') {
 }
 
 // ----------------------------------------------------
+// API: STUDY MATERIAL & 5-MCQ QUIZ GENERATOR (POST /api/study/material)
+// ----------------------------------------------------
+if (req.method === 'POST' && pathname === '/api/study/material') {
+    try {
+        ENV = loadEnv();
+        const body = await parseJsonBody(req);
+        const topic = String(body.topic || '').trim();
+        if (!topic) {
+            return sendJson(res, 400, { success: false, error: 'Topic is required.' });
+        }
+        const level = String(body.level || 'B.Tech / Exam Prep').trim();
+        const keys = {
+            gemini: (body.apiKey && body.provider === 'gemini') ? body.apiKey : (ENV.GEMINI_API_KEY || ''),
+            groq: (body.apiKey && body.provider === 'groq') ? body.apiKey : (ENV.GROQ_API_KEY || ''),
+            openai: (body.apiKey && body.provider === 'openai') ? body.apiKey : (ENV.OPENAI_API_KEY || ''),
+            openrouter: (body.apiKey && body.provider === 'openrouter') ? body.apiKey : (ENV.OPENROUTER_API_KEY || '')
+        };
+
+        const buildFallbackStudyMaterial = (tp, lv) => {
+            const lower = tp.toLowerCase();
+            if (lower.includes('binary search tree') || lower.includes('bst')) {
+                const md = [
+                    '## 1. Core Concept (Simple Intuition)',
+                    '',
+                    'A **Binary Search Tree (BST)** is an ordered binary tree designed for fast lookup, insertion, and deletion. Like searching a sorted dictionary, every key in the left subtree is smaller than the root and every key in the right subtree is larger, halving the remaining search space at each comparison.',
+                    '',
+                    '## 2. Formulas & Rules',
+                    '',
+                    '- **BST Invariant:** For every node $x$, keys in `left(x)` satisfy $k < x.\\text{key}$ and keys in `right(x)` satisfy $k > x.\\text{key}$.',
+                    '- **Sorted Traversal:** Inorder traversal (**Left $\\rightarrow$ Root $\\rightarrow$ Right**) always prints keys in ascending order.',
+                    '',
+                    '| Operation | Average (Balanced) | Worst Case (Skewed) | Recurrence / Note |',
+                    '|---|---|---|---|',
+                    '| Search | $O(\\log n)$ | $O(n)$ | $T(n) = T(n/2) + O(1)$ |',
+                    '| Insert | $O(\\log n)$ | $O(n)$ | $O(h)$ height |',
+                    '| Delete | $O(\\log n)$ | $O(n)$ | Replace 2-child node via inorder successor |',
+                    '',
+                    '## 3. Step-by-Step Example',
+                    '',
+                    '```python',
+                    'class Node:',
+                    '    def __init__(self, key):',
+                    '        self.key = key',
+                    '        self.left = None',
+                    '        self.right = None',
+                    '',
+                    'def insert(root, key):',
+                    '    if root is None:',
+                    '        return Node(key)',
+                    '    if key < root.key:',
+                    '        root.left = insert(root.left, key)',
+                    '    elif key > root.key:',
+                    '        root.right = insert(root.right, key)',
+                    '    return root',
+                    '```',
+                    '',
+                    '## 4. Exam Viva Q&A',
+                    '',
+                    '- **Q1: Which traversal outputs sorted keys?** — Inorder traversal (`Left -> Root -> Right`).',
+                    '- **Q2: Why can BST operations degrade to $O(n)$?** — Inserting sorted inputs produces a skewed chain of height $n-1$.',
+                    '- **Q3: How is a 2-child node deleted?** — Copy the inorder successor (minimum of right subtree), then delete that successor node.'
+                ].join('\n');
+                return {
+                    success: true,
+                    topic: tp,
+                    level: lv,
+                    readingTime: '~5 min read',
+                    markdown: md,
+                    quiz: [
+                        { question: 'Which traversal visits BST keys in ascending sorted order?', options: ['Preorder', 'Inorder', 'Postorder', 'BFS Level-order'], correctIndex: 1, explanation: 'Inorder visits Left, then Root, then Right matching Left < Root < Right.' },
+                        { question: 'What is the worst-case lookup complexity in an unbalanced BST?', options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'], correctIndex: 2, explanation: 'A skewed BST degenerates into a linked list of height n - 1.' },
+                        { question: 'When deleting a BST node with two children, which replacement keeps ordering intact?', options: ['Any leaf node', 'Root node', 'Inorder successor or predecessor', 'Parent node'], correctIndex: 2, explanation: 'The smallest key in the right subtree or largest key in the left subtree preserves BST ordering.' },
+                        { question: 'If the root has key 50, where does key 35 go?', options: ['Right subtree', 'Left subtree', 'Overwrite root', 'Separate disconnected node'], correctIndex: 1, explanation: 'Because 35 < 50, it belongs in the left subtree.' },
+                        { question: 'Which balanced BST variant enforces strict height difference <= 1?', options: ['AVL Tree', 'Max Heap', 'Trie', 'Adjacency List'], correctIndex: 0, explanation: 'AVL trees automatically perform rotations to keep height O(log n).' }
+                    ],
+                    provider: 'builtin',
+                    model: 'shivi-study-engine'
+                };
+            }
+
+            const md = [
+                '## 1. Core Concept (Simple Intuition)',
+                '',
+                `**${tp}** (${lv}) is best mastered from first principles: identify what problem it solves, the core invariant rule that keeps states valid, and how inputs transform step by step.`,
+                '',
+                '## 2. Formulas & Rules',
+                '',
+                `- **Invariant Check:** Verify boundary constraints and domain preconditions before applying transformations for **${tp}**.`,
+                '- **Complexity / Efficiency Model:** $$T(n) = \\sum_{i=1}^{k} c_i \\cdot f_i(n)$$',
+                '',
+                '| Dimension | Core Behavior | Exam Focus |',
+                '|---|---|---|',
+                '| Definition | Purpose & preconditions | State crisp theorem / invariant |',
+                '| Trade-off | Time vs memory or exactness | Compare alternative approaches |',
+                '',
+                '## 3. Step-by-Step Example',
+                '',
+                `1. **Define State:** List input constraints and goal condition for **${tp}**.`,
+                '2. **Trace Step:** Execute one intermediate iteration cleanly.',
+                '3. **Verify Boundary Case:** Check empty, single-element, or limiting values.',
+                '',
+                '```python',
+                `# Clean verification example for ${tp}`,
+                'def trace_steps(data):',
+                '    return [(idx, item) for idx, item in enumerate(data)]',
+                '```',
+                '',
+                '## 4. Exam Viva Q&A',
+                '',
+                `- **Q1: Why is ${tp} critical in ${lv}?** — It gives a repeatable mathematical/algorithmic guarantee across inputs.`,
+                '- **Q2: What edge case commonly fails?** — Unchecked boundary values such as empty sets, zero denominators, or unsorted inputs.',
+                '- **Q3: How do you double-check exam derivations?** — Plug in a minimal base case and verify both sides match.'
+            ].join('\n');
+
+            return {
+                success: true,
+                topic: tp,
+                level: lv,
+                readingTime: '~4 min read',
+                markdown: md,
+                quiz: [
+                    { question: `What should you define first when solving a problem on ${tp}?`, options: ['Skip constraints', 'Inputs, assumptions, and invariant rules', 'Only final numerical answer', 'Random edge cases'], correctIndex: 1, explanation: 'Clear preconditions prevent invalid formula application.' },
+                    { question: 'How can you quickly spot mistakes in a step-by-step derivation?', options: ['Skip intermediate work', 'Substitute a small base case', 'Remove units', 'Avoid comparison'], correctIndex: 1, explanation: 'Base-case sanity checks catch sign and indexing bugs immediately.' },
+                    { question: 'Why are comparison tables emphasized in viva prep?', options: ['To contrast preconditions & complexity cleanly', 'To skip definitions', 'To remove formulas', 'To add decorative text'], correctIndex: 0, explanation: 'Tables summarize key differences concisely for rapid recall.' },
+                    { question: 'What does Big-O notation describe?', options: ['Hardware clock frequency', 'Asymptotic growth upper bound as input size scales', 'Source line count', 'Network bandwidth'], correctIndex: 1, explanation: 'Big-O bounds worst-case growth as n grows large.' },
+                    { question: 'What validates an exam answer before submission?', options: ['Checking boundary conditions and complexity/units', 'Erasing intermediate equations', 'Assuming O(1) always', 'Ignoring base cases'], correctIndex: 0, explanation: 'Checking units and edge cases ensures correctness across full test ranges.' }
+                ],
+                provider: 'builtin',
+                model: 'shivi-study-engine'
+            };
+        };
+
+        const parseStudyResponse = (rawText) => {
+            if (!rawText || !rawText.trim()) return null;
+            let md = rawText.trim();
+            let quiz = [];
+            const qMatch = md.match(/---QUIZ_JSON---\s*([\s\S]*?)\s*---END_QUIZ_JSON---/i);
+            if (qMatch) {
+                md = (md.slice(0, qMatch.index) + md.slice(qMatch.index + qMatch[0].length)).trim();
+                try {
+                    const cleaned = qMatch[1].replace(/^```(?:json)?|```$/gim, '').trim();
+                    const parsed = JSON.parse(cleaned);
+                    quiz = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.quiz) ? parsed.quiz : []);
+                } catch (_) { quiz = []; }
+            }
+            const cleanQuiz = quiz.slice(0, 5).filter(q => q && q.question && Array.isArray(q.options) && q.options.length >= 2).map(q => ({
+                question: String(q.question).trim(),
+                options: q.options.slice(0, 4).map(String),
+                correctIndex: Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < Math.min(4, q.options.length) ? q.correctIndex : 0,
+                explanation: String(q.explanation || 'Review the rules and worked example above.').trim()
+            }));
+            if (md.length < 120) return null;
+            const fb = buildFallbackStudyMaterial(topic, level);
+            const words = (md.match(/\S+/g) || []).length;
+            const mins = Math.max(2, Math.min(18, Math.ceil(words / 180)));
+            return {
+                success: true,
+                topic,
+                level,
+                readingTime: `~${mins} min read`,
+                markdown: md,
+                quiz: cleanQuiz.length >= 3 ? cleanQuiz : fb.quiz
+            };
+        };
+
+        const studyPrompt = [
+            'You are ShiviAI Academic Tutor — an expert textbook author.',
+            'Write a comprehensive exam-ready study chapter in Markdown with LaTeX ($...$ and $$...$$).',
+            'You MUST use these exact four level-2 Markdown headings:',
+            '## 1. Core Concept',
+            '## 2. Formulas & Rules',
+            '## 3. Step-by-Step Example',
+            '## 4. Exam Viva Q&A',
+            'Include clean comparison tables and well-commented code where applicable.',
+            'At the very end AFTER the Markdown article, output EXACTLY 5 multiple-choice questions inside:',
+            '---QUIZ_JSON---',
+            '[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"..."}]',
+            '---END_QUIZ_JSON---'
+        ].join('\n');
+        const userQuery = `Create a complete study guide and 5-question quiz on "${topic}" for level: ${level}.`;
+
+        const attemptFns = [];
+        if (keys.groq) attemptFns.push(async () => ({ provider: 'groq', model: 'openai/gpt-oss-20b', text: await callGroq(keys.groq, 'openai/gpt-oss-20b', studyPrompt, userQuery, []) }));
+        if (keys.gemini) attemptFns.push(async () => ({ provider: 'gemini', model: 'gemini-1.5-flash', text: await callGemini(keys.gemini, 'gemini-1.5-flash', studyPrompt, userQuery, []) }));
+        if (keys.openai) attemptFns.push(async () => ({ provider: 'openai', model: 'gpt-4o-mini', text: await callOpenAI(keys.openai, 'gpt-4o-mini', studyPrompt, userQuery, []) }));
+        if (keys.openrouter) attemptFns.push(async () => ({ provider: 'openrouter', model: 'google/gemini-2.0-flash-exp:free', text: await callOpenRouter(keys.openrouter, 'google/gemini-2.0-flash-exp:free', studyPrompt, userQuery, []) }));
+
+        for (const fn of attemptFns) {
+            try {
+                const resObj = await fn();
+                const parsed = parseStudyResponse(resObj.text);
+                if (parsed) {
+                    parsed.provider = resObj.provider;
+                    parsed.model = resObj.model;
+                    return sendJson(res, 200, parsed);
+                }
+            } catch (_) {}
+        }
+
+        return sendJson(res, 200, buildFallbackStudyMaterial(topic, level));
+    } catch (err) {
+        return sendJson(res, 500, { success: false, error: err.message });
+    }
+}
+
+// ----------------------------------------------------
 // API: CHAT ENGINE (POST /api/chat)
 // ----------------------------------------------------
 if (req.method === 'POST' && pathname === '/api/chat') {
@@ -2982,14 +3190,15 @@ ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or H
                 speed: `${baseShiviPersona} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark.`
             };
 
-            let systemPrompt = (persona === 'study' || ACADEMIC_INTENT_REGEX.test(cleanUserMsg))
+            const isVoiceMode = Boolean(body.voice_mode || (body.mode && String(body.mode).toLowerCase() === 'voice'));
+            let systemPrompt = (!isVoiceMode && (persona === 'study' || ACADEMIC_INTENT_REGEX.test(cleanUserMsg)))
                 ? `${baseShiviPersona}\n\n${STUDY_TUTOR_PROMPT}`
                 : (personaPrompts[persona] || personaPrompts.companion);
             if (body.systemPrompt) {
                 systemPrompt += `\nGlobal Custom Instructions: ${body.systemPrompt}`;
             }
-            if (body.mode === 'voice') {
-                systemPrompt += `\n[LIVE CALL VOICE MODE]: You are conversing in real-time on a voice call. Keep responses to 2 to 3 natural spoken sentences. Absolutely do NOT output markdown tables, markdown headers (#), bullet lists, asterisks, or code blocks. Speak conversationally as a human would over the phone.`;
+            if (isVoiceMode) {
+                systemPrompt += `\n[LIVE CALL VOICE MODE]: You are conversing in real-time on a phone voice call. Keep answers natural, clear, and concise (2 to 3 spoken sentences) unless asked for details. Absolutely do NOT output markdown tables, markdown headers (#), bullet lists, asterisks, or code blocks.`;
             }
             if (knowledgeContext) {
                 systemPrompt += `\n\n[RELEVANT BRAIN KNOWLEDGE MEMORY]:\n${knowledgeContext}\n(Use this verified knowledge context to answer accurate facts when applicable)`;

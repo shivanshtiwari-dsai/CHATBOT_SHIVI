@@ -727,10 +727,14 @@
         // Workspace View Tabs & Sections
         workspaceTabsNav: document.getElementById('workspaceTabsNav'),
         viewTabChat: document.getElementById('viewTabChat'),
+        viewTabStudy: document.getElementById('viewTabStudy'),
+        viewTabVoice: document.getElementById('viewTabVoice'),
         viewTabPresentation: document.getElementById('viewTabPresentation'),
         viewTabImage: document.getElementById('viewTabImage'),
         presentationActiveBadge: document.getElementById('presentationActiveBadge'),
         workspaceViewChat: document.getElementById('workspaceViewChat'),
+        workspaceViewStudy: document.getElementById('workspaceViewStudy'),
+        workspaceViewVoice: document.getElementById('workspaceViewVoice'),
         workspaceViewPresentation: document.getElementById('workspaceViewPresentation'),
         workspaceViewImage: document.getElementById('workspaceViewImage'),
 
@@ -4849,9 +4853,12 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
     }
 
     function switchWorkspaceView(viewName) {
+        const prevView = state.activeWorkspaceView;
         state.activeWorkspaceView = viewName;
         const tabs = [
             { id: 'chat', tabEl: elements.viewTabChat, viewEl: elements.workspaceViewChat },
+            { id: 'study', tabEl: elements.viewTabStudy, viewEl: elements.workspaceViewStudy },
+            { id: 'voice', tabEl: elements.viewTabVoice, viewEl: elements.workspaceViewVoice },
             { id: 'presentation', tabEl: elements.viewTabPresentation, viewEl: elements.workspaceViewPresentation },
             { id: 'image', tabEl: elements.viewTabImage, viewEl: elements.workspaceViewImage }
         ];
@@ -4870,10 +4877,22 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             elements.inputActionMenu.classList.remove('open');
         }
 
+        if (prevView === 'voice' && viewName !== 'voice' && typeof LiveVoicePage !== 'undefined') {
+            LiveVoicePage.stopCall(false);
+        }
+        if (prevView === 'study' && viewName !== 'study' && typeof StudyTutorPage !== 'undefined') {
+            StudyTutorPage.stopAudio();
+        }
+
         if (viewName === 'presentation') {
             if (state.canvas.artifact && state.canvas.artifact.type === 'ppt' && state.canvas.artifact.data) {
                 renderPptSlide(state.canvas.currentSlideIndex || 0);
             }
+        } else if (viewName === 'voice' && typeof LiveVoicePage !== 'undefined') {
+            if (elements.voiceOverlay && elements.voiceOverlay.classList.contains('active')) {
+                closeLiveVoiceOverlay();
+            }
+            LiveVoicePage.startCall();
         }
 
         if (window.lucide) lucide.createIcons();
@@ -9276,6 +9295,18 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 switchWorkspaceView('chat');
             });
         }
+        if (elements.viewTabStudy) {
+            elements.viewTabStudy.addEventListener('click', (e) => {
+                e.preventDefault();
+                switchWorkspaceView('study');
+            });
+        }
+        if (elements.viewTabVoice) {
+            elements.viewTabVoice.addEventListener('click', (e) => {
+                e.preventDefault();
+                switchWorkspaceView('voice');
+            });
+        }
         if (elements.viewTabPresentation) {
             elements.viewTabPresentation.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -9294,7 +9325,12 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             const tabBtn = e.target.closest('.workspace-tab-btn');
             if (tabBtn) {
                 e.preventDefault();
-                const view = tabBtn.getAttribute('data-view') || (tabBtn.id === 'viewTabPresentation' ? 'presentation' : tabBtn.id === 'viewTabImage' ? 'image' : 'chat');
+                const view = tabBtn.getAttribute('data-view')
+                    || (tabBtn.id === 'viewTabStudy' ? 'study'
+                    : tabBtn.id === 'viewTabVoice' ? 'voice'
+                    : tabBtn.id === 'viewTabPresentation' ? 'presentation'
+                    : tabBtn.id === 'viewTabImage' ? 'image'
+                    : 'chat');
                 switchWorkspaceView(view);
             }
         });
@@ -10049,12 +10085,894 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
     }
 
     // ==========================================
+    // PAGE 1: STUDY TUTOR READING & LEARNING PAGE CONTROLLER
+    // ==========================================
+    const StudyTutorPage = {
+        state: {
+            topic: '',
+            level: 'B.Tech / Exam Prep',
+            readingTime: '~5 min read',
+            markdown: '',
+            quiz: [],
+            userAnswers: {},
+            isLoading: false,
+            isReadingAloud: false
+        },
+        speechQueueTimer: null,
+
+        bindCopyButtons(container) {
+            if (!container) return;
+            container.querySelectorAll('.copy-code-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const code = btn.getAttribute('data-code') || '';
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(code).then(() => {
+                            const span = btn.querySelector('span');
+                            if (span) span.textContent = 'Copied!';
+                            showToast('Code copied to clipboard!', 'check');
+                            setTimeout(() => { if (span) span.textContent = 'Copy'; }, 1600);
+                        }).catch(() => {});
+                    }
+                });
+            });
+        },
+
+        init() {
+            const searchForm = document.getElementById('studySearchForm');
+            const topicInput = document.getElementById('studyTopicInput');
+            const levelSelect = document.getElementById('studyLevelSelect');
+            const pillsWrap = document.getElementById('studySubjectPills');
+            const starterChips = document.querySelectorAll('.study-starter-chip');
+            const tocNav = document.getElementById('studyTocNav');
+            const quizBtn = document.getElementById('studyQuizBtn');
+            const closeQuizBtn = document.getElementById('studyCloseQuizBtn');
+            const listenBtn = document.getElementById('studyListenBtn');
+            const saveMdBtn = document.getElementById('studySaveMdBtn');
+            const printBtn = document.getElementById('studyPrintBtn');
+            const doubtBtn = document.getElementById('studyDoubtBtn');
+            const closeDoubtBtn = document.getElementById('studyCloseDoubtBtn');
+            const doubtForm = document.getElementById('studyDoubtForm');
+
+            if (searchForm) {
+                searchForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const topic = (topicInput ? topicInput.value : '').trim();
+                    const level = levelSelect ? levelSelect.value : 'B.Tech / Exam Prep';
+                    if (!topic) {
+                        showToast('Please enter a subject or chapter topic.', 'alert-circle');
+                        if (topicInput) topicInput.focus();
+                        return;
+                    }
+                    this.loadTopic(topic, level);
+                });
+            }
+
+            if (pillsWrap) {
+                pillsWrap.querySelectorAll('.study-subject-pill').forEach(pill => {
+                    pill.addEventListener('click', () => {
+                        pillsWrap.querySelectorAll('.study-subject-pill').forEach(p => p.classList.remove('active'));
+                        pill.classList.add('active');
+                        const topic = pill.getAttribute('data-topic') || pill.textContent.trim();
+                        if (topicInput) topicInput.value = topic;
+                        const level = levelSelect ? levelSelect.value : 'B.Tech / Exam Prep';
+                        this.loadTopic(topic, level);
+                    });
+                });
+            }
+
+            starterChips.forEach(chip => {
+                chip.addEventListener('click', () => {
+                    const topic = chip.getAttribute('data-topic') || chip.textContent.trim();
+                    if (topicInput) topicInput.value = topic;
+                    const level = levelSelect ? levelSelect.value : 'B.Tech / Exam Prep';
+                    this.loadTopic(topic, level);
+                });
+            });
+
+            if (tocNav) {
+                tocNav.addEventListener('click', (e) => {
+                    const linkBtn = e.target.closest('.study-toc-link');
+                    if (!linkBtn) return;
+                    const idx = Number(linkBtn.getAttribute('data-section'));
+                    const body = document.getElementById('studyArticleBody');
+                    if (!body) return;
+                    const headings = body.querySelectorAll('h2, h1, h3');
+                    const targetEl = headings[idx] || document.getElementById(`study-sec-${idx}`);
+                    if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+                        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                });
+            }
+
+            if (quizBtn) quizBtn.addEventListener('click', () => this.toggleQuiz());
+            if (closeQuizBtn) closeQuizBtn.addEventListener('click', () => {
+                const panel = document.getElementById('studyQuizPanel');
+                if (panel) panel.style.display = 'none';
+            });
+            if (listenBtn) listenBtn.addEventListener('click', () => this.toggleAudio());
+            if (saveMdBtn) saveMdBtn.addEventListener('click', () => this.downloadMarkdown());
+            if (printBtn) printBtn.addEventListener('click', () => this.printNotes());
+            if (doubtBtn) doubtBtn.addEventListener('click', () => this.toggleDoubtDrawer());
+            if (closeDoubtBtn) closeDoubtBtn.addEventListener('click', () => {
+                const d = document.getElementById('studyDoubtDrawer');
+                if (d) d.style.display = 'none';
+            });
+            if (doubtForm) {
+                doubtForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this.submitDoubt();
+                });
+            }
+        },
+
+        async loadTopic(topic, level = 'B.Tech / Exam Prep') {
+            if (!topic || this.state.isLoading) return;
+            this.stopAudio();
+            this.state.isLoading = true;
+            this.state.topic = topic;
+            this.state.level = level;
+            this.state.userAnswers = {};
+
+            const emptyEl = document.getElementById('studyEmptyState');
+            const loadingEl = document.getElementById('studyLoadingState');
+            const loadingLabel = document.getElementById('studyLoadingTopicLabel');
+            const articleEl = document.getElementById('studyLoadedArticle');
+            const quizPanel = document.getElementById('studyQuizPanel');
+            const doubtDrawer = document.getElementById('studyDoubtDrawer');
+
+            if (emptyEl) emptyEl.style.display = 'none';
+            if (articleEl) articleEl.style.display = 'none';
+            if (quizPanel) quizPanel.style.display = 'none';
+            if (doubtDrawer) doubtDrawer.style.display = 'none';
+            if (loadingLabel) loadingLabel.textContent = `Preparing "${topic}" (${level})...`;
+            if (loadingEl) loadingEl.style.display = 'flex';
+
+            try {
+                const provider = state.brainProvider || 'auto';
+                const apiKey = (state.apiKeys && state.apiKeys[provider]) ? state.apiKeys[provider] : undefined;
+                const model = (state.apiModels && state.apiModels[provider]) ? state.apiModels[provider] : undefined;
+
+                const res = await fetch('/api/study/material', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topic, level, provider, apiKey, model })
+                });
+
+                let data = null;
+                if (res.ok) {
+                    data = await res.json();
+                }
+
+                if (!data || !data.markdown) {
+                    const chatRes = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message: `Explain ${topic} with notes, formulas, step-by-step code/example, and 3 viva Q&A.`,
+                            persona: 'study',
+                            provider,
+                            apiKey,
+                            model
+                        })
+                    });
+                    if (chatRes.ok) {
+                        const cJson = await chatRes.json();
+                        if (cJson && cJson.reply) {
+                            data = {
+                                success: true,
+                                topic,
+                                level,
+                                readingTime: '~5 min read',
+                                markdown: cJson.reply,
+                                quiz: []
+                            };
+                        }
+                    }
+                }
+
+                if (!data || !data.markdown) {
+                    throw new Error('Could not generate study guide right now.');
+                }
+
+                this.renderChapter(data);
+            } catch (err) {
+                console.warn('[StudyTutorPage] Load notice:', err.message);
+                this.renderChapter({
+                    topic,
+                    level,
+                    readingTime: '~4 min read',
+                    markdown: `## 1. Core Concept\n\n**${topic}** overview for ${level}.\n\n## 2. Formulas & Rules\n\n- Review definitions, assumptions, and invariant constraints.\n\n## 3. Step-by-Step Example\n\nTrace a minimal example step by step to verify edge cases.\n\n## 4. Exam Viva Q&A\n\n- **Q1: Key takeaway?** — Always confirm input preconditions and boundary behavior.`,
+                    quiz: []
+                });
+                showToast('Loaded offline study outline for this topic.', 'info');
+            } finally {
+                this.state.isLoading = false;
+                if (loadingEl) loadingEl.style.display = 'none';
+            }
+        },
+
+        renderChapter(data) {
+            this.state.topic = data.topic || this.state.topic;
+            this.state.level = data.level || this.state.level;
+            this.state.markdown = data.markdown || '';
+            this.state.quiz = Array.isArray(data.quiz) ? data.quiz : [];
+            this.state.readingTime = data.readingTime || '~5 min read';
+
+            const articleEl = document.getElementById('studyLoadedArticle');
+            const titleEl = document.getElementById('studyChapterTitle');
+            const levelEl = document.getElementById('studyLevelBadge');
+            const readTimeEl = document.getElementById('studyReadTime');
+            const bodyEl = document.getElementById('studyArticleBody');
+            const tocNav = document.getElementById('studyTocNav');
+            const doubtLabel = document.getElementById('studyDoubtContextLabel');
+
+            if (titleEl) titleEl.textContent = this.state.topic;
+            if (levelEl) levelEl.textContent = this.state.level;
+            if (readTimeEl) readTimeEl.textContent = this.state.readingTime;
+            if (doubtLabel) doubtLabel.textContent = `Ask any follow-up doubt about ${this.state.topic}.`;
+
+            if (bodyEl) {
+                bodyEl.innerHTML = renderMarkdown(this.state.markdown);
+                this.bindCopyButtons(bodyEl);
+                const headings = bodyEl.querySelectorAll('h2, h1');
+                headings.forEach((h, i) => {
+                    h.id = `study-sec-${i}`;
+                });
+                if (tocNav && headings.length > 0) {
+                    const tocBtns = tocNav.querySelectorAll('.study-toc-link');
+                    tocBtns.forEach((btn, idx) => {
+                        if (headings[idx]) {
+                            btn.style.display = 'inline-block';
+                            btn.textContent = headings[idx].textContent.trim();
+                        }
+                    });
+                }
+            }
+
+            if (articleEl) articleEl.style.display = 'block';
+            const scrollContainer = document.getElementById('studyReaderScroll');
+            if (scrollContainer) scrollContainer.scrollTop = 0;
+
+            if (window.lucide) lucide.createIcons();
+        },
+
+        toggleQuiz() {
+            if (!this.state.markdown) {
+                showToast('Generate or pick a study chapter first.', 'info');
+                return;
+            }
+            const panel = document.getElementById('studyQuizPanel');
+            if (!panel) return;
+            const willOpen = panel.style.display === 'none';
+            panel.style.display = willOpen ? 'block' : 'none';
+            if (willOpen) {
+                this.renderQuiz();
+                panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        },
+
+        renderQuiz() {
+            const listEl = document.getElementById('studyQuizList');
+            const scoreEl = document.getElementById('studyQuizScore');
+            if (!listEl) return;
+
+            const questions = (this.state.quiz && this.state.quiz.length > 0) ? this.state.quiz : [
+                {
+                    question: `Which step comes first when mastering ${this.state.topic}?`,
+                    options: ['Skipping fundamentals', 'Understanding core intuition & preconditions', 'Guessing exam answers', 'Ignoring edge cases'],
+                    correctIndex: 1,
+                    explanation: 'Core intuition and invariant rules anchor every derivation and problem.'
+                }
+            ];
+
+            listEl.innerHTML = '';
+            questions.forEach((item, qIdx) => {
+                const card = document.createElement('div');
+                card.className = 'study-quiz-card';
+                const optsHtml = (item.options || []).map((optText, oIdx) => (
+                    `<button type="button" class="study-quiz-opt" data-qidx="${qIdx}" data-oidx="${oIdx}">${escapeHtml(optText)}</button>`
+                )).join('');
+
+                card.innerHTML = `
+                    <div class="study-quiz-q">Q${qIdx + 1}. ${escapeHtml(item.question)}</div>
+                    <div class="study-quiz-options">${optsHtml}</div>
+                    <div class="study-quiz-exp" id="studyQuizExp_${qIdx}" style="display: none;"></div>
+                `;
+
+                card.querySelectorAll('.study-quiz-opt').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        if (this.state.userAnswers[qIdx] !== undefined) return;
+                        const chosen = Number(btn.getAttribute('data-oidx'));
+                        const correct = Number(item.correctIndex || 0);
+                        this.state.userAnswers[qIdx] = chosen === correct;
+
+                        const siblings = card.querySelectorAll('.study-quiz-opt');
+                        siblings.forEach((sBtn, idx) => {
+                            sBtn.disabled = true;
+                            if (idx === correct) sBtn.classList.add('correct');
+                            if (idx === chosen && chosen !== correct) sBtn.classList.add('wrong');
+                        });
+
+                        const expEl = document.getElementById(`studyQuizExp_${qIdx}`);
+                        if (expEl) {
+                            expEl.textContent = (chosen === correct ? '✓ Correct: ' : '✗ Incorrect: ') + (item.explanation || '');
+                            expEl.style.display = 'block';
+                        }
+
+                        const totalCorrect = Object.values(this.state.userAnswers).filter(Boolean).length;
+                        if (scoreEl) scoreEl.textContent = `Score: ${totalCorrect} / ${questions.length}`;
+                    });
+                });
+
+                listEl.appendChild(card);
+            });
+
+            if (scoreEl) {
+                const totalCorrect = Object.values(this.state.userAnswers).filter(Boolean).length;
+                scoreEl.textContent = `Score: ${totalCorrect} / ${questions.length}`;
+            }
+        },
+
+        toggleAudio() {
+            if (!this.state.markdown) {
+                showToast('Load a study chapter to listen to audio notes.', 'info');
+                return;
+            }
+            if (this.state.isReadingAloud) {
+                this.stopAudio();
+                return;
+            }
+            const synth = window.speechSynthesis;
+            if (!synth) {
+                showToast('Speech synthesis is unavailable in this browser.', 'alert-circle');
+                return;
+            }
+            synth.cancel();
+            const rawPlain = (window.voiceService && typeof window.voiceService.cleanTextForSpeech === 'function')
+                ? window.voiceService.cleanTextForSpeech(this.state.markdown)
+                : this.state.markdown.replace(/[#*`>$]/g, ' ').replace(/\s+/g, ' ').trim();
+
+            if (!rawPlain) return;
+            const labelEl = document.getElementById('studyListenLabel');
+            this.state.isReadingAloud = true;
+            if (labelEl) labelEl.textContent = '⏹ Stop Audio Reader';
+
+            const sentences = rawPlain.match(/[^.!?]+[.!?]*/g) || [rawPlain];
+            let chunkIdx = 0;
+
+            const speakNext = () => {
+                if (!this.state.isReadingAloud || chunkIdx >= sentences.length) {
+                    this.stopAudio();
+                    return;
+                }
+                const piece = sentences[chunkIdx].trim();
+                chunkIdx += 1;
+                if (!piece) {
+                    speakNext();
+                    return;
+                }
+                const utt = new SpeechSynthesisUtterance(piece);
+                if (typeof window.getBestNaturalVoice === 'function') {
+                    const best = window.getBestNaturalVoice(synth, 'en-IN');
+                    if (best) utt.voice = best;
+                }
+                utt.lang = 'en-IN';
+                utt.rate = 1.02;
+                utt.onend = () => speakNext();
+                utt.onerror = () => this.stopAudio();
+                synth.speak(utt);
+            };
+            speakNext();
+        },
+
+        stopAudio() {
+            this.state.isReadingAloud = false;
+            if (typeof window !== 'undefined' && window.speechSynthesis) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            const labelEl = document.getElementById('studyListenLabel');
+            if (labelEl) labelEl.textContent = '🔊 Listen to Notes (Audio Reader)';
+        },
+
+        downloadMarkdown() {
+            if (!this.state.markdown) {
+                showToast('Generate a study chapter before saving.', 'info');
+                return;
+            }
+            const slug = (this.state.topic || 'study_notes').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
+            const content = `# ${this.state.topic}\nLevel: ${this.state.level} | ${this.state.readingTime}\n\n${this.state.markdown}`;
+            const blob = new Blob([content], { type: 'text/markdown;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${slug}_Notes.md`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Study notes downloaded (.md)!', 'download');
+        },
+
+        printNotes() {
+            if (!this.state.markdown) {
+                showToast('Generate a study chapter before printing.', 'info');
+                return;
+            }
+            window.print();
+        },
+
+        toggleDoubtDrawer() {
+            const drawer = document.getElementById('studyDoubtDrawer');
+            const input = document.getElementById('studyDoubtInput');
+            if (!drawer) return;
+            const willOpen = drawer.style.display === 'none';
+            drawer.style.display = willOpen ? 'block' : 'none';
+            if (willOpen) {
+                drawer.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                if (input) input.focus();
+            }
+        },
+
+        async submitDoubt() {
+            const input = document.getElementById('studyDoubtInput');
+            const thread = document.getElementById('studyDoubtThread');
+            if (!input || !thread) return;
+            const question = input.value.trim();
+            if (!question) return;
+
+            input.value = '';
+            const userEl = document.createElement('div');
+            userEl.className = 'study-doubt-msg user';
+            userEl.textContent = question;
+            thread.appendChild(userEl);
+
+            const loadingEl = document.createElement('div');
+            loadingEl.className = 'study-doubt-msg assistant';
+            loadingEl.textContent = 'Thinking on your doubt...';
+            thread.appendChild(loadingEl);
+            thread.scrollTop = thread.scrollHeight;
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: question,
+                        persona: 'study',
+                        systemPrompt: `Student is reading the chapter "${this.state.topic || 'General Topic'}". Resolve their doubt crisply using Markdown & LaTeX where helpful.`
+                    })
+                });
+                let reply = 'Please verify your question and try again.';
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.reply) reply = data.reply;
+                }
+                loadingEl.innerHTML = renderMarkdown(reply);
+                this.bindCopyButtons(loadingEl);
+                if (window.lucide) lucide.createIcons();
+            } catch (err) {
+                loadingEl.textContent = 'Could not reach tutor backend right now. Please try again.';
+            }
+            thread.scrollTop = thread.scrollHeight;
+        }
+    };
+
+    // ==========================================
+    // PAGE 2: DEDICATED LIVE CALLING / VOICE ASSISTANT CONTROLLER
+    // ==========================================
+    const LiveVoicePage = {
+        isCallActive: false,
+        isMuted: false,
+        isPaused: false,
+        isSpeaking: false,
+        isThinking: false,
+        lang: 'en-IN',
+        history: [],
+        recognition: null,
+        mediaStream: null,
+        audioCtx: null,
+        analyser: null,
+        freqData: null,
+        rafId: null,
+        timerInterval: null,
+        silenceTimer: null,
+        callStartMs: 0,
+        fullTranscript: '',
+
+        init() {
+            const orb = document.getElementById('voicePageOrb');
+            const muteBtn = document.getElementById('voicePageMuteBtn');
+            const pauseBtn = document.getElementById('voicePagePauseBtn');
+            const interruptBtn = document.getElementById('voicePageInterruptBtn');
+            const langBtn = document.getElementById('voicePageLangBtn');
+            const endBtn = document.getElementById('voicePageEndBtn');
+
+            if (orb) orb.addEventListener('click', () => this.interruptSpeech());
+            if (interruptBtn) interruptBtn.addEventListener('click', () => this.interruptSpeech());
+            if (muteBtn) muteBtn.addEventListener('click', () => this.toggleMute());
+            if (pauseBtn) pauseBtn.addEventListener('click', () => this.togglePause());
+            if (langBtn) langBtn.addEventListener('click', () => this.toggleLanguage());
+            if (endBtn) endBtn.addEventListener('click', () => this.stopCall(true));
+        },
+
+        setStatus(stateKey, badgeText, hintText) {
+            const badge = document.getElementById('voicePageStatusBadge');
+            const orb = document.getElementById('voicePageOrb');
+            const orbIcon = document.getElementById('voicePageOrbIcon');
+            const hint = document.getElementById('voicePageHint');
+
+            if (badge) {
+                badge.className = `voice-page-status-badge status-${stateKey}`;
+                badge.textContent = badgeText;
+            }
+            if (orb) {
+                orb.className = `voice-page-orb state-${stateKey}`;
+            }
+            if (orbIcon) {
+                const iconMap = {
+                    listening: 'mic',
+                    thinking: 'sparkles',
+                    speaking: 'volume-2',
+                    muted: 'mic-off',
+                    paused: 'pause'
+                };
+                orbIcon.setAttribute('data-lucide', iconMap[stateKey] || 'mic');
+                if (window.lucide) lucide.createIcons();
+            }
+            if (hint && hintText) hint.textContent = hintText;
+        },
+
+        appendTranscript(speaker, text) {
+            const list = document.getElementById('voicePageTranscriptList');
+            const liveSub = document.getElementById('voicePageLiveSubtitle');
+            if (liveSub) liveSub.textContent = `${speaker}: ${text}`;
+            if (!list) return;
+            const row = document.createElement('div');
+            row.className = 'vp-transcript-item';
+            row.innerHTML = `<strong>${escapeHtml(speaker)}:</strong> ${escapeHtml(text)}`;
+            list.appendChild(row);
+            list.scrollTop = list.scrollHeight;
+        },
+
+        async startCall() {
+            if (this.isCallActive) return;
+            stopSpeakingVoice();
+            stopRecording();
+            if (window.voiceService) window.voiceService.stopContinuousMode();
+
+            this.isCallActive = true;
+            this.isMuted = false;
+            this.isPaused = false;
+            this.isSpeaking = false;
+            this.isThinking = false;
+            this.fullTranscript = '';
+            this.history = [];
+
+            const list = document.getElementById('voicePageTranscriptList');
+            const liveSub = document.getElementById('voicePageLiveSubtitle');
+            if (list) list.innerHTML = '';
+            if (liveSub) liveSub.textContent = 'Listening for your voice...';
+
+            this.callStartMs = Date.now();
+            this.updateTimerDisplay();
+            if (this.timerInterval) clearInterval(this.timerInterval);
+            this.timerInterval = setInterval(() => this.updateTimerDisplay(), 1000);
+
+            this.setStatus('listening', 'Listening...', 'Listening continuously — speak naturally anytime.');
+            await this.startMicAnalyzer();
+            this.startRecognition();
+        },
+
+        updateTimerDisplay() {
+            const el = document.getElementById('voicePageTimer');
+            if (!el) return;
+            const totalSec = Math.max(0, Math.floor((Date.now() - this.callStartMs) / 1000));
+            const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+            const ss = String(totalSec % 60).padStart(2, '0');
+            el.textContent = `${mm}:${ss}`;
+        },
+
+        async startMicAnalyzer() {
+            const wf = document.getElementById('voicePageWaveform');
+            const bars = wf ? wf.querySelectorAll('.vp-bar') : [];
+            const orbHalo = document.querySelector('#voicePageOrb .voice-orb-halo');
+
+            if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.audioCtx = new AudioCtx();
+                        const src = this.audioCtx.createMediaStreamSource(this.mediaStream);
+                        this.analyser = this.audioCtx.createAnalyser();
+                        this.analyser.fftSize = 64;
+                        src.connect(this.analyser);
+                        this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+                    }
+                } catch (_) {}
+            }
+
+            const renderFrame = () => {
+                if (!this.isCallActive) return;
+                let level = 0.08;
+                if (this.analyser && this.freqData && !this.isMuted && !this.isPaused && !this.isSpeaking) {
+                    this.analyser.getByteFrequencyData(this.freqData);
+                    let sum = 0;
+                    for (let i = 0; i < this.freqData.length; i++) sum += this.freqData[i];
+                    level = Math.min(1, (sum / (this.freqData.length * 140)));
+                } else if (this.isSpeaking) {
+                    level = 0.35 + 0.35 * Math.abs(Math.sin(Date.now() / 160));
+                }
+
+                bars.forEach((bar, i) => {
+                    const waveOffset = 0.55 + 0.45 * Math.sin(Date.now() / 180 + i * 0.6);
+                    const h = Math.round(8 + (level * waveOffset * 34));
+                    bar.style.height = `${Math.max(8, Math.min(42, h))}px`;
+                });
+                if (orbHalo) {
+                    const scale = 1 + (level * 0.16);
+                    orbHalo.style.transform = `scale(${scale.toFixed(3)})`;
+                }
+                this.rafId = requestAnimationFrame(renderFrame);
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                this.rafId = requestAnimationFrame(renderFrame);
+            }
+        },
+
+        startRecognition() {
+            if (!this.isCallActive || this.isMuted || this.isPaused || this.isThinking || this.isSpeaking) return;
+            const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+            if (!SpeechRec) {
+                this.setStatus('paused', 'Ready', 'Speech recognition requires Chrome, Edge, or Safari.');
+                return;
+            }
+            if (this.recognition) {
+                try { this.recognition.stop(); } catch (_) {}
+            }
+
+            const rec = new SpeechRec();
+            rec.continuous = true;
+            rec.interimResults = true;
+            rec.lang = this.lang;
+            this.fullTranscript = '';
+
+            rec.onresult = (event) => {
+                if (!this.isCallActive || this.isMuted || this.isPaused || this.isThinking) return;
+                if (this.silenceTimer) clearTimeout(this.silenceTimer);
+
+                let finalPart = '';
+                let interimPart = '';
+                for (let i = 0; i < event.results.length; i++) {
+                    const piece = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) finalPart += piece + ' ';
+                    else interimPart += piece;
+                }
+                this.fullTranscript = (finalPart + interimPart).trim();
+                const liveSub = document.getElementById('voicePageLiveSubtitle');
+                if (liveSub && this.fullTranscript) {
+                    liveSub.textContent = `You (speaking...): ${this.fullTranscript}`;
+                }
+
+                if (this.fullTranscript.length > 1) {
+                    this.silenceTimer = setTimeout(() => {
+                        const spoken = this.fullTranscript.trim();
+                        if (spoken && this.isCallActive && !this.isThinking) {
+                            this.commitSpokenTurn(spoken);
+                        }
+                    }, 1500);
+                }
+            };
+
+            rec.onerror = (ev) => {
+                if (ev.error === 'no-speech' && this.isCallActive && !this.isMuted && !this.isPaused && !this.isThinking && !this.isSpeaking) {
+                    try { rec.start(); } catch (_) {}
+                }
+            };
+
+            rec.onend = () => {
+                if (this.isCallActive && !this.isMuted && !this.isPaused && !this.isThinking && !this.isSpeaking && !this.fullTranscript) {
+                    setTimeout(() => {
+                        if (this.isCallActive && !this.isMuted && !this.isPaused && !this.isThinking && !this.isSpeaking) {
+                            try { rec.start(); } catch (_) {}
+                        }
+                    }, 200);
+                }
+            };
+
+            this.recognition = rec;
+            try { rec.start(); } catch (_) {}
+        },
+
+        async commitSpokenTurn(spokenText) {
+            if (!spokenText || this.isThinking) return;
+            this.isThinking = true;
+            this.fullTranscript = '';
+            if (this.silenceTimer) { clearTimeout(this.silenceTimer); this.silenceTimer = null; }
+            if (this.recognition) { try { this.recognition.stop(); } catch (_) {} }
+
+            this.appendTranscript('You', spokenText);
+            this.history.push({ role: 'user', content: spokenText });
+            this.setStatus('thinking', 'Thinking...', 'Preparing your spoken reply...');
+
+            let aiReply = '';
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: spokenText,
+                        history: this.history.slice(-6),
+                        persona: state.currentPersona || 'companion',
+                        voice_mode: true,
+                        mode: 'voice',
+                        systemPrompt: 'Keep answers natural, clear, and concise for spoken voice conversation unless asked for details.'
+                    })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.reply) aiReply = data.reply.trim();
+                }
+            } catch (_) {}
+
+            if (!aiReply) {
+                aiReply = `I heard you say: ${spokenText}. How would you like to continue?`;
+            }
+
+            this.isThinking = false;
+            if (!this.isCallActive) return;
+
+            this.history.push({ role: 'assistant', content: aiReply });
+            this.appendTranscript('ShiviAI', aiReply);
+            this.speakReply(aiReply);
+        },
+
+        speakReply(replyText) {
+            const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+            const plain = (window.voiceService && typeof window.voiceService.cleanTextForSpeech === 'function')
+                ? window.voiceService.cleanTextForSpeech(replyText)
+                : replyText.replace(/[#*`>]/g, ' ').trim();
+
+            if (!synth || !plain) {
+                this.isSpeaking = false;
+                if (this.isCallActive && !this.isMuted && !this.isPaused) {
+                    this.setStatus('listening', 'Listening...', 'Listening to you — speak anytime.');
+                    this.startRecognition();
+                }
+                return;
+            }
+
+            synth.cancel();
+            this.isSpeaking = true;
+            this.setStatus('speaking', 'Speaking...', 'ShiviAI is replying — tap orb or Interrupt to speak.');
+
+            const utt = new SpeechSynthesisUtterance(plain);
+            if (typeof window.getBestNaturalVoice === 'function') {
+                const best = window.getBestNaturalVoice(synth, this.lang);
+                if (best) utt.voice = best;
+            }
+            utt.lang = this.lang;
+            utt.rate = 1.03;
+
+            const resumeAfterSpeech = () => {
+                this.isSpeaking = false;
+                if (!this.isCallActive || this.isMuted || this.isPaused) return;
+                this.setStatus('listening', 'Listening...', 'Listening to your next question...');
+                setTimeout(() => this.startRecognition(), 300);
+            };
+            utt.onend = resumeAfterSpeech;
+            utt.onerror = resumeAfterSpeech;
+            synth.speak(utt);
+        },
+
+        interruptSpeech() {
+            if (typeof window !== 'undefined' && window.speechSynthesis) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            this.isSpeaking = false;
+            this.isThinking = false;
+            if (this.isCallActive && !this.isMuted && !this.isPaused) {
+                this.setStatus('listening', 'Listening...', 'Interrupted — listening to you now.');
+                this.startRecognition();
+            }
+        },
+
+        toggleMute() {
+            this.isMuted = !this.isMuted;
+            const btn = document.getElementById('voicePageMuteBtn');
+            const label = document.getElementById('voicePageMuteLabel');
+            const icon = document.getElementById('voicePageMuteIcon');
+            if (btn) btn.classList.toggle('is-active', this.isMuted);
+            if (label) label.textContent = this.isMuted ? 'Unmute Mic' : 'Mute Mic';
+            if (icon) icon.setAttribute('data-lucide', this.isMuted ? 'mic-off' : 'mic');
+            if (window.lucide) lucide.createIcons();
+
+            if (this.isMuted) {
+                if (this.recognition) { try { this.recognition.stop(); } catch (_) {} }
+                this.setStatus('muted', 'Muted', 'Microphone muted — click Unmute Mic to talk.');
+            } else if (!this.isPaused && !this.isSpeaking) {
+                this.setStatus('listening', 'Listening...', 'Microphone unmuted — speak naturally.');
+                this.startRecognition();
+            }
+        },
+
+        togglePause() {
+            this.isPaused = !this.isPaused;
+            const btn = document.getElementById('voicePagePauseBtn');
+            const label = document.getElementById('voicePagePauseLabel');
+            const icon = document.getElementById('voicePagePauseIcon');
+            if (btn) btn.classList.toggle('is-active', this.isPaused);
+            if (label) label.textContent = this.isPaused ? 'Resume Call' : 'Pause Call';
+            if (icon) icon.setAttribute('data-lucide', this.isPaused ? 'play' : 'pause');
+            if (window.lucide) lucide.createIcons();
+
+            if (this.isPaused) {
+                if (this.recognition) { try { this.recognition.stop(); } catch (_) {} }
+                if (typeof window !== 'undefined' && window.speechSynthesis) {
+                    try { window.speechSynthesis.cancel(); } catch (_) {}
+                }
+                this.isSpeaking = false;
+                this.setStatus('paused', 'Paused', 'Call paused — tap Resume Call to continue.');
+            } else if (!this.isMuted) {
+                this.setStatus('listening', 'Listening...', 'Call resumed — listening continuously.');
+                this.startRecognition();
+            }
+        },
+
+        toggleLanguage() {
+            this.lang = this.lang === 'en-IN' ? 'hi-IN' : 'en-IN';
+            const label = document.getElementById('voicePageLangLabel');
+            if (label) label.textContent = this.lang === 'hi-IN' ? 'Hindi' : 'English (IN)';
+            if (this.isCallActive && !this.isMuted && !this.isPaused && !this.isSpeaking) {
+                this.startRecognition();
+            }
+            showToast(`Voice language: ${this.lang === 'hi-IN' ? 'Hindi' : 'English (IN)'}`, 'globe');
+        },
+
+        stopCall(returnToChat = true) {
+            this.isCallActive = false;
+            this.isMuted = false;
+            this.isPaused = false;
+            this.isSpeaking = false;
+            this.isThinking = false;
+            if (this.silenceTimer) { clearTimeout(this.silenceTimer); this.silenceTimer = null; }
+            if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
+            if (this.rafId && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(this.rafId);
+                this.rafId = null;
+            }
+            if (this.recognition) { try { this.recognition.stop(); } catch (_) {} this.recognition = null; }
+            if (typeof window !== 'undefined' && window.speechSynthesis) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            if (this.mediaStream) {
+                try { this.mediaStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+                this.mediaStream = null;
+            }
+            if (this.audioCtx) {
+                try { this.audioCtx.close(); } catch (_) {}
+                this.audioCtx = null;
+            }
+            if (returnToChat && state.activeWorkspaceView === 'voice') {
+                switchWorkspaceView('chat');
+            }
+        }
+    };
+
+    if (typeof window !== 'undefined') {
+        window.StudyTutorPage = StudyTutorPage;
+        window.LiveVoicePage = LiveVoicePage;
+    }
+
+    // ==========================================
     // INITIALIZATION ENTRY POINT
     // ==========================================
     async function init() {
         try {
             // Mount event listeners first so UI is immediately responsive
             initEventListeners();
+            StudyTutorPage.init();
+            LiveVoicePage.init();
             handleInputChange();
 
             // Sync with Real-Time Voice Service

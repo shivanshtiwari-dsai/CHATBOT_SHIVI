@@ -231,20 +231,28 @@
                     </div>
                 </div>
 
-                <!-- 2. CENTER: Clean view switcher pills: [💬 Chat] | [📊 Presentation] | [🎨 Images] -->
+                <!-- 2. CENTER: Clean view switcher pills: [Chat] | [Study Tutor] | [Live Voice] | [Images] | [Presentations] -->
                 <nav class="workspace-tabs-nav" id="workspaceTabsNav" aria-label="Workspace Views">
                     <button type="button" class="workspace-tab-btn active" id="viewTabChat" data-view="chat"
                         title="Focused Conversation View">
                         <span>💬 Chat</span>
                     </button>
-                    <button type="button" class="workspace-tab-btn" id="viewTabPresentation" data-view="presentation"
-                        title="Dedicated Full Slide Workspace">
-                        <span>📊 Presentation</span>
-                        <span class="tab-badge-live" id="presentationActiveBadge" style="display: none;">Live</span>
+                    <button type="button" class="workspace-tab-btn" id="viewTabStudy" data-view="study"
+                        title="Dedicated Study &amp; Exam Tutor Reading Page">
+                        <span>📚 Study Tutor</span>
+                    </button>
+                    <button type="button" class="workspace-tab-btn" id="viewTabVoice" data-view="voice"
+                        title="Dedicated Live Calling &amp; Voice Assistant">
+                        <span>📞 Live Voice</span>
                     </button>
                     <button type="button" class="workspace-tab-btn" id="viewTabImage" data-view="image"
                         title="Dedicated Visual Sandbox">
                         <span>🎨 Images</span>
+                    </button>
+                    <button type="button" class="workspace-tab-btn" id="viewTabPresentation" data-view="presentation"
+                        title="Dedicated Full Slide Workspace">
+                        <span>📊 Presentations</span>
+                        <span class="tab-badge-live" id="presentationActiveBadge" style="display: none;">Live</span>
                     </button>
                 </nav>
 
@@ -813,6 +821,229 @@
                             </div>
                         </div>
                     </div>
+                </section>
+
+                <!-- ==========================================
+                     TAB 4: 📚 DEDICATED STUDY TUTOR READING & LEARNING PAGE
+                     ========================================== -->
+                <section class="workspace-view study-page-shell" id="workspaceViewStudy" style="display: none;"
+                    aria-label="Study Tutor Portal">
+                    <div class="study-explorer-header" id="studyTopBar">
+                        <div class="study-search-row">
+                            <div class="study-title-badge">
+                                <span class="study-badge-emoji">📚</span>
+                                <div>
+                                    <h3>Study Tutor Portal</h3>
+                                    <p>Distraction-free chapters, LaTeX math, worked code &amp; exam quizzes</p>
+                                </div>
+                            </div>
+                            <form class="study-search-form" id="studySearchForm">
+                                <input type="text" id="studyTopicInput" class="study-topic-input"
+                                    placeholder="Enter any subject, chapter, or topic (e.g., Dijkstra's Algorithm, Normalization in DBMS, Calculus)..."
+                                    autocomplete="off" />
+                                <select id="studyLevelSelect" class="studio-select study-level-select"
+                                    title="Study Level">
+                                    <option value="B.Tech / Exam Prep" selected>B.Tech / Exam Prep</option>
+                                    <option value="Class 11-12 / Boards">Class 11-12 / Boards</option>
+                                    <option value="Competitive Coding / GATE">Competitive / GATE</option>
+                                    <option value="Beginner Friendly">Beginner Friendly</option>
+                                </select>
+                                <button type="submit" class="btn btn-primary btn-sm study-generate-btn"
+                                    id="studyGenerateBtn">
+                                    <i data-lucide="book-open"></i>
+                                    <span>Generate Study Guide</span>
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="study-category-pills" id="studySubjectPills" aria-label="Quick Subject Categories">
+                            <button type="button" class="study-subject-pill"
+                                data-topic="Binary Search Tree">Data Structures &amp; C</button>
+                            <button type="button" class="study-subject-pill"
+                                data-topic="Discrete Mathematics &amp; Recurrence Relations">Discrete Math</button>
+                            <button type="button" class="study-subject-pill"
+                                data-topic="Deadlocks &amp; CPU Scheduling in Operating Systems">Operating Systems</button>
+                            <button type="button" class="study-subject-pill"
+                                data-topic="Backpropagation &amp; Gradient Descent in Python">Python &amp; AI</button>
+                            <button type="button" class="study-subject-pill"
+                                data-topic="Thermodynamics &amp; Laws of Entropy">Physics</button>
+                            <button type="button" class="study-subject-pill"
+                                data-topic="Indian Constitution &amp; Space Missions">General Knowledge</button>
+                        </div>
+                    </div>
+
+                    <div class="study-reader-scroll" id="studyReaderScroll">
+                        <div class="study-editorial-container" id="studyReadingCanvas">
+                            <!-- Empty Initial Landing State -->
+                            <div class="study-empty-state" id="studyEmptyState">
+                                <div class="study-empty-icon">📖</div>
+                                <h2>Open Any Chapter to Begin Studying</h2>
+                                <p>Search any topic above or click a quick subject pill to generate exam-ready notes with equations, step-by-step code, viva questions, and a 5-question quiz.</p>
+                                <div class="study-starter-chips">
+                                    <button type="button" class="study-starter-chip" data-topic="Binary Search Tree">Binary Search Tree</button>
+                                    <button type="button" class="study-starter-chip" data-topic="Dijkstra's Algorithm">Dijkstra's Algorithm</button>
+                                    <button type="button" class="study-starter-chip" data-topic="Normalization in DBMS">Normalization in DBMS</button>
+                                    <button type="button" class="study-starter-chip" data-topic="Calculus">Calculus</button>
+                                </div>
+                            </div>
+
+                            <!-- Loading Skeleton State -->
+                            <div class="study-loading-state" id="studyLoadingState" style="display: none;">
+                                <div class="canvas-spinner"></div>
+                                <h4 id="studyLoadingTopicLabel">Preparing your study chapter...</h4>
+                                <p>Structuring core intuition, formulas, worked examples, and 5 exam MCQs.</p>
+                            </div>
+
+                            <!-- Loaded Editorial Study Article -->
+                            <article class="study-article-card" id="studyLoadedArticle" style="display: none;">
+                                <header class="study-article-header" id="studyArticleHeader">
+                                    <div class="study-article-meta-row">
+                                        <span class="study-level-badge" id="studyLevelBadge">B.Tech / Exam Prep</span>
+                                        <span class="study-read-time" id="studyReadTime">~5 min read</span>
+                                    </div>
+                                    <h1 class="study-chapter-title" id="studyChapterTitle">Topic Title</h1>
+
+                                    <!-- Table of Contents / Section Jump Links -->
+                                    <nav class="study-toc-bar" id="studyTocNav" aria-label="Chapter Table of Contents">
+                                        <span class="study-toc-label">Jump to:</span>
+                                        <button type="button" class="study-toc-link" data-section="0">1. Core Concept</button>
+                                        <button type="button" class="study-toc-link" data-section="1">2. Formulas &amp; Rules</button>
+                                        <button type="button" class="study-toc-link" data-section="2">3. Step-by-Step Example</button>
+                                        <button type="button" class="study-toc-link" data-section="3">4. Exam Viva Q&amp;A</button>
+                                    </nav>
+                                </header>
+
+                                <div class="study-article-body ai-msg" id="studyArticleBody"></div>
+                            </article>
+
+                            <!-- Inline 5-Question Quiz Panel -->
+                            <section class="study-quiz-panel" id="studyQuizPanel" style="display: none;">
+                                <div class="study-panel-header">
+                                    <div>
+                                        <h3>🎯 Chapter Practice Quiz (5 MCQs)</h3>
+                                        <p class="study-panel-sub">Select an option to get instant grading &amp; explanations.</p>
+                                    </div>
+                                    <div class="study-quiz-header-right">
+                                        <span class="study-quiz-score" id="studyQuizScore">Score: 0 / 5</span>
+                                        <button type="button" class="icon-btn" id="studyCloseQuizBtn" title="Close Quiz">
+                                            <i data-lucide="x"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="study-quiz-list" id="studyQuizList"></div>
+                            </section>
+
+                            <!-- Inline Doubt Solver Drawer -->
+                            <section class="study-doubt-drawer" id="studyDoubtDrawer" style="display: none;">
+                                <div class="study-panel-header">
+                                    <div>
+                                        <h3>💬 Ask Doubt on This Topic</h3>
+                                        <p class="study-panel-sub" id="studyDoubtContextLabel">Ask any follow-up question on this chapter.</p>
+                                    </div>
+                                    <button type="button" class="icon-btn" id="studyCloseDoubtBtn" title="Close Doubt Drawer">
+                                        <i data-lucide="x"></i>
+                                    </button>
+                                </div>
+                                <div class="study-doubt-thread" id="studyDoubtThread"></div>
+                                <form class="study-doubt-form" id="studyDoubtForm">
+                                    <input type="text" id="studyDoubtInput" class="study-doubt-input"
+                                        placeholder="Ask a doubt about a formula, edge case, or derivation..." autocomplete="off" />
+                                    <button type="submit" class="btn btn-primary btn-sm" id="studyDoubtSendBtn">Ask</button>
+                                </form>
+                            </section>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Bottom Study Bar -->
+                    <footer class="study-bottom-bar" id="studyBottomBar">
+                        <button type="button" class="study-bar-btn" id="studyQuizBtn">
+                            <span>🎯 Practice 5-Question Quiz</span>
+                        </button>
+                        <button type="button" class="study-bar-btn" id="studyListenBtn">
+                            <span id="studyListenLabel">🔊 Listen to Notes (Audio Reader)</span>
+                        </button>
+                        <button type="button" class="study-bar-btn" id="studySaveMdBtn" title="Download Markdown Notes">
+                            <span>⬇️ Save (.md)</span>
+                        </button>
+                        <button type="button" class="study-bar-btn" id="studyPrintBtn" title="Print or Save as PDF">
+                            <span>🖨️ Save / Print Notes</span>
+                        </button>
+                        <button type="button" class="study-bar-btn study-bar-primary" id="studyDoubtBtn">
+                            <span>💬 Ask Doubt on This Topic</span>
+                        </button>
+                    </footer>
+                </section>
+
+                <!-- ==========================================
+                     TAB 5: 📞 DEDICATED LIVE CALLING / VOICE ASSISTANT PAGE
+                     ========================================== -->
+                <section class="workspace-view voice-page-shell" id="workspaceViewVoice" style="display: none;"
+                    aria-label="Live Voice Calling Assistant">
+                    <!-- Call Status Header -->
+                    <header class="voice-page-header" id="voicePageHeader">
+                        <div class="voice-page-brand">
+                            <span class="live-dot-beacon"></span>
+                            <h3>ShiviAI Live Voice</h3>
+                            <span class="voice-page-timer" id="voicePageTimer">00:00</span>
+                        </div>
+                        <div class="voice-page-status-group">
+                            <span class="voice-page-status-badge status-listening" id="voicePageStatusBadge">Ready</span>
+                        </div>
+                    </header>
+
+                    <!-- Central Animated Voice Orb & Real-Time Waveform -->
+                    <main class="voice-page-stage">
+                        <p class="voice-page-hint" id="voicePageHint">
+                            Speak naturally — ShiviAI listens hands-free and replies immediately.
+                        </p>
+
+                        <button type="button" class="voice-page-orb state-listening" id="voicePageOrb"
+                            title="Tap orb to interrupt or barge in" aria-label="Voice Assistant Orb">
+                            <span class="voice-orb-halo"></span>
+                            <span class="voice-orb-surface">
+                                <i data-lucide="mic" id="voicePageOrbIcon"></i>
+                            </span>
+                        </button>
+
+                        <div class="voice-page-waveform" id="voicePageWaveform" aria-hidden="true">
+                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
+                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
+                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
+                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
+                        </div>
+
+                        <!-- Live Subtitles / Scrollable Call Transcript Box -->
+                        <div class="voice-page-transcript-card" id="voicePageTranscriptBox">
+                            <div class="voice-page-transcript-list" id="voicePageTranscriptList"></div>
+                            <div class="voice-page-live-subtitle" id="voicePageLiveSubtitle">
+                                Initializing microphone and voice loop...
+                            </div>
+                        </div>
+                    </main>
+
+                    <!-- Call Control Dock at Bottom -->
+                    <footer class="voice-page-dock" id="voicePageDock">
+                        <button type="button" class="voice-call-ctrl-btn" id="voicePageMuteBtn" title="Mute or Unmute Mic">
+                            <i data-lucide="mic" id="voicePageMuteIcon"></i>
+                            <span id="voicePageMuteLabel">Mute Mic</span>
+                        </button>
+                        <button type="button" class="voice-call-ctrl-btn" id="voicePagePauseBtn" title="Pause or Resume Call">
+                            <i data-lucide="pause" id="voicePagePauseIcon"></i>
+                            <span id="voicePagePauseLabel">Pause Call</span>
+                        </button>
+                        <button type="button" class="voice-call-ctrl-btn" id="voicePageInterruptBtn" title="Interrupt ShiviAI">
+                            <i data-lucide="hand"></i>
+                            <span>Interrupt</span>
+                        </button>
+                        <button type="button" class="voice-call-ctrl-btn" id="voicePageLangBtn" title="Toggle English (IN) / Hindi">
+                            <i data-lucide="globe"></i>
+                            <span id="voicePageLangLabel">English (IN)</span>
+                        </button>
+                        <button type="button" class="voice-call-ctrl-btn voice-end-call-btn" id="voicePageEndBtn" title="End Call and Return to Chat">
+                            <i data-lucide="phone-off"></i>
+                            <span>End Call</span>
+                        </button>
+                    </footer>
                 </section>
 
             </div><!-- /workspace-views-wrapper -->
