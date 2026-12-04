@@ -165,73 +165,14 @@
         <main class="chat-main">
             <!-- Top Navigation Bar -->
             <header class="chat-header">
-                <!-- 1. LEFT: Sleek text logo "ShiviAI" -->
+                <!-- 1. LEFT: Sidebar toggle button only (visible when sidebar is collapsed) -->
                 <div class="header-left">
-                    <button class="icon-btn menu-btn" id="menuToggleBtn" title="Toggle Sidebar">
+                    <button class="icon-btn menu-btn" id="menuToggleBtn" title="Toggle Sidebar" aria-label="Toggle Sidebar">
                         <i data-lucide="menu"></i>
                     </button>
-                    <div class="brand-text-logo">
-                        <span class="logo-title">Shivi<span class="logo-title-accent">AI</span></span>
-                    </div>
-                    <!-- Sleek Persona / Mode Dropdown in Header -->
-                    <div class="header-persona-dropdown-wrapper" id="headerPersonaWrapper">
-                        <button type="button" class="header-persona-pill" id="headerPersonaPill"
-                            title="Operating Mode: Click to switch persona">
-                            <span class="persona-status-dot"></span>
-                            <span class="persona-badge-text" id="currentPersonaBadge">Mode: Friendly Companion</span>
-                            <i data-lucide="chevron-down" class="pill-arrow-icon"></i>
-                        </button>
-                        <div class="header-persona-menu" id="headerPersonaMenu">
-                            <div class="persona-menu-header">Operating Mode &amp; Tone</div>
-                            <button type="button" class="persona-menu-item active" data-persona="companion">
-                                <span class="persona-menu-icon">✨</span>
-                                <div class="persona-menu-content">
-                                    <span class="persona-menu-name">Friendly Companion</span>
-                                    <span class="persona-menu-desc">Warm, conversational, empathetic</span>
-                                </div>
-                                <i data-lucide="check" class="persona-check-mark"></i>
-                            </button>
-                            <button type="button" class="persona-menu-item" data-persona="study">
-                                <span class="persona-menu-icon">📚</span>
-                                <div class="persona-menu-content">
-                                    <span class="persona-menu-name">Study &amp; Exam Tutor</span>
-                                    <span class="persona-menu-desc">Exam notes, step-by-step solving &amp;
-                                        revision</span>
-                                </div>
-                                <i data-lucide="check" class="persona-check-mark"></i>
-                            </button>
-                            <button type="button" class="persona-menu-item" data-persona="coder">
-                                <span class="persona-menu-icon">💻</span>
-                                <div class="persona-menu-content">
-                                    <span class="persona-menu-name">Code Architect</span>
-                                    <span class="persona-menu-desc">Structured technical answers &amp; clean code
-                                        blocks</span>
-                                </div>
-                                <i data-lucide="check" class="persona-check-mark"></i>
-                            </button>
-                            <button type="button" class="persona-menu-item" data-persona="presentation">
-                                <span class="persona-menu-icon">📊</span>
-                                <div class="persona-menu-content">
-                                    <span class="persona-menu-name">Presentation Strategist</span>
-                                    <span class="persona-menu-desc">Analytical, executive summaries &amp; slide
-                                        outlines</span>
-                                </div>
-                                <i data-lucide="check" class="persona-check-mark"></i>
-                            </button>
-                            <button type="button" class="persona-menu-item" data-persona="thinker">
-                                <span class="persona-menu-icon">🧠</span>
-                                <div class="persona-menu-content">
-                                    <span class="persona-menu-name">Deep Researcher</span>
-                                    <span class="persona-menu-desc">Detailed academic breakdowns &amp; deep
-                                        analysis</span>
-                                </div>
-                                <i data-lucide="check" class="persona-check-mark"></i>
-                            </button>
-                        </div>
-                    </div>
                 </div>
 
-                <!-- 2. CENTER: Clean view switcher pills: [Chat] | [Study Tutor] | [Live Voice] | [Images] | [Presentations] -->
+                <!-- 2. CENTER: Clean single-line workspace tabs -->
                 <nav class="workspace-tabs-nav" id="workspaceTabsNav" aria-label="Workspace Views">
                     <button type="button" class="workspace-tab-btn active" id="viewTabChat" data-view="chat"
                         title="Focused Conversation View">
@@ -256,16 +197,8 @@
                     </button>
                 </nav>
 
-                <!-- 3. RIGHT: User profile avatar/initials only (compact drop-down menu) -->
+                <!-- 3. RIGHT: User profile pill aligned on far right -->
                 <div class="header-right">
-                    <!-- Live Voice Mode Quick Launch Pill -->
-                    <button class="live-voice-header-btn" id="headerLiveVoiceBtn"
-                        title="Launch Gemini / ChatGPT Live Voice Mode" aria-label="Live Voice Mode">
-                        <span class="live-voice-pulse-dot"></span>
-                        <i data-lucide="radio"></i>
-                        <span class="live-voice-text">Live Voice</span>
-                    </button>
-
                     <!-- Speaking Audio Indicator (visible only when speaking) -->
                     <button class="icon-btn speaking-stop-btn" id="stopSpeakingBtn" title="Stop Voice Playback"
                         style="display: none;">
@@ -477,11 +410,12 @@
 
                     <!-- Streamlined Modern Input Dock -->
                     <footer class="input-dock-container">
-                        <form class="input-form" id="chatForm">
-                            <!-- Attachment Preview Bar -->
-                            <div class="attachment-preview-bar" id="attachmentPreviewBar" style="display: none;"></div>
+                        <div class="chat-input-wrapper">
+                            <form class="input-form" id="chatForm">
+                                <!-- Attachment Preview Bar -->
+                                <div class="attachment-preview-bar" id="attachmentPreviewBar" style="display: none;"></div>
 
-                            <div class="input-wrapper">
+                                <div class="input-wrapper chat-input-box">
                                 <!-- Streamlined [+] Action Menu Button & Popover -->
                                 <div class="input-action-dropdown-wrapper">
                                     <button type="button" class="dock-btn action-menu-btn" id="actionMenuBtn"
@@ -571,7 +505,8 @@
 
                             <!-- Hidden char count element for JS backward compatibility without visual clutter -->
                             <span id="charCount" style="display: none;"></span>
-                        </form>
+                            </form>
+                        </div>
                     </footer>
                 </section>
 
