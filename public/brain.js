@@ -140,30 +140,44 @@ Core Capabilities & Guidelines:
         const lower = text.toLowerCase();
 
         const personaHeaders = {
-            companion: '✨ ',
-            study: '📚 **[Study & Exam Tutor]**\n\n',
-            coder: '💻 **[Shivi Code Engine]**\n\n',
-            presentation: '📊 **[Presentation Strategy Mode]**\n\n',
-            thinker: '🧠 **[Deep Research Mode]**\n\n',
-            creative: '🎨 *[Creative Thinking]*\n\n',
-            speed: '⚡ '
+            companion: '',
+            study: '**[Study & Exam Tutor]**\n\n',
+            coder: '**[Shivi Code Engine]**\n\n',
+            presentation: '**[Presentation Strategy Mode]**\n\n',
+            thinker: '**[Deep Research Mode]**\n\n',
+            creative: '*[Creative Thinking]*\n\n',
+            speed: ''
         };
         const prefix = personaHeaders[persona] || '';
+
+        const cleanKnowledgeFacts = (rawCtx) => String(rawCtx || '')
+            .split(/\n{2,}/)
+            .map(b => b.trim())
+            .filter(Boolean)
+            .map(entry => {
+                const m = entry.match(/^\[Knowledge:\s*([^\]]+)\]\s*(?:\([^)]*\))?\s*:\s*([\s\S]+)$/);
+                return m ? `**${m[1].trim()}:** ${m[2].trim()}` : entry;
+            })
+            .join('\n\n');
 
         // 0. Deterministic Identity Check
         if (isIdentityQuery(text)) {
             return IDENTITY_DIRECT_REPLY;
         }
 
-        // 1. Math check
-        const math = solveMathAndLogic(query);
-        if (math.isMath) {
-            return `${prefix}### 🔢 Calculation & Result\n\n- **Problem:** \`${math.expression}\`\n- **Answer:** **\`${math.result}\`**\n\n${math.explanation}\n\n*(Calculated instantly by Shivi Brain Math Core)*`;
+        // 1. Explicit Memory Command (/memory or /brain only)
+        if (/^\/(?:memory|brain)\b/i.test(text)) {
+            const facts = cleanKnowledgeFacts(knowledgeContext);
+            if (facts) {
+                return `${prefix}### Saved Knowledge Notes\n\n${facts}`;
+            }
+            return `${prefix}No custom Brain notes matched that query yet. You can add notes anytime in **Brain Hub**.`;
         }
 
-        // 2. Knowledge memory context integration
-        if (knowledgeContext && (/what|how|explain|who|tell|recall|brain|memory|knowledge|api|storage/i.test(lower))) {
-            return `${prefix}### 🧠 Retrieved from Shivi Brain Memory\n\nHere is the verified information from your knowledge records:\n\n${knowledgeContext}\n\n*Would you like to modify, add, or query other records in my Brain?*`;
+        // 2. Math check
+        const math = solveMathAndLogic(query);
+        if (math.isMath) {
+            return `${prefix}### Calculation & Result\n\n- **Problem:** \`${math.expression}\`\n- **Answer:** **\`${math.result}\`**\n\n${math.explanation}\n\n*(Calculated with Shivi Math Core)*`;
         }
 
         // 2b. Live Real-Time Web Context integration
@@ -176,8 +190,12 @@ Core Capabilities & Guidelines:
         }
 
         // 3. Greeting & Identity
-        if (/^(hi|hello|hey|greetings|hola|namaste|sup|who are you|what is your name)\b/i.test(lower)) {
-            return `${prefix}Hello! 👋 I am **Shivi AI**, your next-generation intelligent companion with a dual **Gemini LLM Engine** and persistent **Brain Knowledge Base**.\n\nI can help you with:\n- 💡 **Answering any question** with in-depth explanations\n- 💻 **Writing, debugging, and explaining code** in Python, JS, C++, HTML/CSS, SQL, etc.\n- 🔢 **Solving math, logic, and reasoning problems**\n- 🧠 **Storing and recalling custom facts** via the Brain Hub\n- ⚡ **Live Gemini AI integration** for unlimited real-time intelligence!\n\nWhat would you like to explore today?`;
+        // 3. Greeting, Self-Introduction & Capabilities
+        if (
+            /^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower) ||
+            /\b(who are you|what are you|what is your name|what is shivi ?ai|who is shivi ?ai|what can you do|introduce yourself|tell me about yourself|your capabilities)\b/i.test(lower)
+        ) {
+            return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft crisp writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam-ready notes.\n- **Code & Architecture** — Write, debug, and refactor code in Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and structured PowerPoint decks directly here.\n- **Live Voice Mode** — Have natural hands-free voice conversations anytime.\n\nWhat would you like to explore today?`;
         }
 
         // 4. Photosynthesis & Biology
@@ -422,17 +440,24 @@ Follow this systematic roadmap to achieve **${escapeHtml(goal)}**:
 2. Deploy or document for production use.`;
         }
 
-        // 11. General Structured Fallback
-        return `${prefix}### 💡 Analysis: ${escapeHtml(text)}
+        // 11. Natural Knowledge Synthesis (if relevant notes exist offline, without raw internal tags)
+        const synthesizedFacts = cleanKnowledgeFacts(knowledgeContext);
+        if (synthesizedFacts) {
+            return `${prefix}Here is what I can share about that:\n\n${synthesizedFacts}\n\nLet me know if you'd like me to explore any part of this further!`;
+        }
 
-Here is a structured explanation answering **${escapeHtml(text)}**:
+        // 12. General Structured Fallback
+        const safeText = text.replace(/[<>]/g, '');
+        return `${prefix}### Overview: ${safeText}
 
-1. **Core Concept**:
-   - Understanding **${escapeHtml(text)}** requires assessing the key constraints, components, and primary objectives.
-2. **Key Recommendation**:
-   - Break down the task into verifiable sub-components and validate each step.
+Here is a structured starting point on **${safeText}**:
 
-> 🌟 **Tip:** For instant, generative answers on this specific question, enter your free **Google Gemini API Key** in **Brain Hub (🧠)**!`;
+1. **Core Concept:**
+   - Understanding **${safeText}** starts with its main objectives, key components, and practical constraints.
+2. **Next Steps:**
+   - Break the problem into smaller testable parts and iterate from clear examples.
+
+> **Tip:** Add a free **Groq** or **Google Gemini** API key in **Brain Hub** for deeper real-time generative answers.`;
     }
 
     function escapeHtml(str) {
@@ -598,7 +623,7 @@ Here is a structured explanation answering **${escapeHtml(text)}**:
                 ? `The user is asking who created you. Reply proudly that you were created and developed by Shivansh (Shivi).`
                 : `CRITICAL SILENCE RULE: Do NOT mention your creator, developer, or the name "Shivansh" in this response. Answer ONLY the user's actual question directly and naturally without any self-introduction.`;
 
-            const fullSystemPrompt = `${this.systemPrompt}\n${creatorInstruction}\nPersona Mode: ${persona}\n${systemPrompt ? `Custom Rules: ${systemPrompt}` : ''}\n${knowledgeContext ? `\n[VERIFIED BRAIN KNOWLEDGE]:\n${knowledgeContext}` : ''}${webContext ? `\n\n${webContext}` : ''}`;
+            const fullSystemPrompt = `${this.systemPrompt}\n${creatorInstruction}\nPersona Mode: ${persona}\n${systemPrompt ? `Custom Rules: ${systemPrompt}` : ''}\n${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeContext}\n(Use any relevant facts silently and naturally in conversation. NEVER quote '[Knowledge: ...]' labels or say 'Retrieved from Shivi Brain Memory'.)` : ''}${webContext ? `\n\n${webContext}` : ''}`;
 
             // If a Gemini API Key is provided, use Google Gemini
             if ((provider === 'gemini' || !provider) && apiKey) {

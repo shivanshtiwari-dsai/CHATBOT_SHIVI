@@ -106,7 +106,7 @@
             id: 'companion',
             name: '✨ Friendly Companion',
             badge: 'Mode: Friendly Companion',
-            prefix: '✨ ',
+            prefix: '',
             prompt: 'Tone & Style: Warm, conversational, empathetic, emotionally intelligent, and encouraging. Respond as an affectionate best friend and brilliant companion who listens deeply and validates the user.'
         },
         study: {
@@ -2356,157 +2356,277 @@
         if (!text) return '';
 
         const codeBlocks = [];
-        let parsed = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (match, lang, code) => {
+        const mathBlocks = [];
+        const mediaBlocks = [];
+
+        // 1. Extract fenced code blocks FIRST so code comments/LaTeX/headings inside code stay untouched
+        let parsed = String(text).replace(/\r\n/g, '\n').replace(/```([a-zA-Z0-9_-]*)[ \t]*\n([\s\S]*?)```/g, (match, lang, code) => {
             const index = codeBlocks.length;
-            const cleanLang = lang.trim() || 'code';
-            const encodedCode = escapeHtml(code.trim());
-            
-            codeBlocks.push(`
-                <div class="code-container">
-                    <div class="code-header">
-                        <span class="code-lang">${cleanLang}</span>
-                        <button class="copy-code-btn" data-code="${escapeHtml(code.trim())}">
-                            <i data-lucide="copy"></i>
-                            <span>Copy</span>
-                        </button>
-                    </div>
-                    <pre><code class="language-${cleanLang}">${encodedCode}</code></pre>
-                </div>
-            `);
-            return `__CODE_BLOCK_${index}__`;
+            const cleanLang = (lang || '').trim() || 'code';
+            const trimmedCode = code.trim();
+            const encodedCode = escapeHtml(trimmedCode);
+
+            codeBlocks.push(
+                `<div class="code-container">` +
+                    `<div class="code-header">` +
+                        `<span class="code-lang">${escapeHtml(cleanLang)}</span>` +
+                        `<button class="copy-code-btn" data-code="${encodedCode}">` +
+                            `<i data-lucide="copy"></i>` +
+                            `<span>Copy</span>` +
+                        `</button>` +
+                    `</div>` +
+                    `<pre><code class="language-${escapeHtml(cleanLang)}">${encodedCode}</code></pre>` +
+                `</div>`
+            );
+            return `\n\n@@SHIVI_CODE_${index}@@\n\n`;
         });
 
-        // Headers
-        parsed = parsed.replace(/^### (.*$)/gim, '<h3>$1</h3>');
-        parsed = parsed.replace(/^## (.*$)/gim, '<h2>$1</h2>');
-        parsed = parsed.replace(/^# (.*$)/gim, '<h1>$1</h1>');
-
-        // Blockquotes
-        parsed = parsed.replace(/^\> (.*$)/gim, '<blockquote>$1</blockquote>');
-
-        // Markdown Images: ![alt](url)
-        parsed = parsed.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s\)]+|\/[^\s\)]+)\)/g, (match, alt, url) => {
-            const cleanAlt = escapeHtml(alt || 'Generated Image');
-            return `
-                <div class="ai-generated-image-card" style="margin: 12px 0;">
-                    <div class="image-media-wrapper">
-                        <img src="${url}" alt="${cleanAlt}" loading="lazy" class="generated-ai-img clickable-preview" data-src="${url}" data-prompt="${cleanAlt}" title="Click to open Fullscreen Lightbox">
-                        <div class="image-media-overlay">
-                            <button type="button" class="image-overlay-btn download-img-btn" data-url="${url}" data-prompt="${cleanAlt}">
-                                <i data-lucide="download"></i>
-                                <span>Download</span>
-                            </button>
-                            <button type="button" class="image-overlay-btn copy-img-url-btn" data-url="${url}">
-                                <i data-lucide="link"></i>
-                                <span>Copy Link</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="image-media-footer">
-                        <div class="image-media-prompt-row">
-                            <span class="image-media-prompt-text">✨ <strong>Prompt:</strong> ${cleanAlt}</span>
-                            <span class="image-engine-tag">POLLINATIONS · FLUX</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-        });
-
-        // Markdown Links: [text](url)
-        parsed = parsed.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+|\/[^\s\)]+)\)/g, (match, linkText, url) => {
-            const isPptDownload = url.endsWith('.pptx') || linkText.toLowerCase().includes('.pptx') || linkText.toLowerCase().includes('presentation');
-            if (isPptDownload) {
-                return `<a href="${url}" class="download-ppt-btn" download style="display: inline-flex; margin: 8px 0; text-decoration: none;"><i data-lucide="download"></i> <span>${escapeHtml(linkText)}</span></a>`;
+        // 2. Protect Display & Inline LaTeX Math ($$...$$ and $...$) before Markdown parsing
+        parsed = parsed.replace(/\$\$([\s\S]*?)\$\$/g, (match, eq) => {
+            const index = mathBlocks.length;
+            let rendered = '';
+            if (typeof window !== 'undefined' && window.katex) {
+                try {
+                    rendered = `<div class="math-display">${window.katex.renderToString(eq.trim(), { displayMode: true, throwOnError: false })}</div>`;
+                } catch (e) { }
             }
-            return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="chat-link" style="color: var(--secondary); text-decoration: underline;">${escapeHtml(linkText)}</a>`;
+            if (!rendered) {
+                rendered = `<div class="math-display" style="text-align: center; margin: 10px 0; font-family: 'JetBrains Mono', monospace; background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 6px; overflow-x: auto;">$$ ${escapeHtml(eq.trim())} $$</div>`;
+            }
+            mathBlocks.push(rendered);
+            return `@@SHIVI_MATH_${index}@@`;
         });
 
-        // Bold & Italic
-        parsed = parsed.replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>');
-        parsed = parsed.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        parsed = parsed.replace(/\*(.*?)\*/g, '<em>$1</em>');
-
-        // Inline Code
-        parsed = parsed.replace(/`([^`]+)`/g, (match, inlineCode) => {
-            return `<code>${escapeHtml(inlineCode)}</code>`;
+        parsed = parsed.replace(/(^|[^\\$])\$(?!\s)([^\$\n]+?)(?<!\s)\$/g, (match, prefixChar, eq) => {
+            const index = mathBlocks.length;
+            let rendered = '';
+            if (typeof window !== 'undefined' && window.katex) {
+                try {
+                    rendered = `<span class="math-inline">${window.katex.renderToString(eq.trim(), { displayMode: false, throwOnError: false })}</span>`;
+                } catch (e) { }
+            }
+            if (!rendered) {
+                rendered = `<code class="math-inline" style="background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono', monospace;">$${escapeHtml(eq.trim())}$</code>`;
+            }
+            mathBlocks.push(rendered);
+            return `${prefixChar}@@SHIVI_MATH_${index}@@`;
         });
 
-        // Unordered Lists
-        parsed = parsed.replace(/^\s*[-*+]\s+(.*)$/gim, '<li>$1</li>');
-        parsed = parsed.replace(/(<li>.*<\/li>)/gims, (match) => `<ul>${match}</ul>`);
-        parsed = parsed.replace(/<\/ul>\s*<ul>/g, '');
+        // 3. Extract ShiviAI rich Image Cards & PPT Download Cards before Marked/sanitization
+        parsed = parsed.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s\)]+|\/[^\s\)]+)\)/g, (match, alt, url) => {
+            const index = mediaBlocks.length;
+            const cleanAlt = escapeHtml(alt || 'Generated Image');
+            const safeUrl = escapeHtml(url);
+            mediaBlocks.push(
+                `<div class="ai-generated-image-card" style="margin: 12px 0;">` +
+                    `<div class="image-media-wrapper">` +
+                        `<img src="${safeUrl}" alt="${cleanAlt}" loading="lazy" class="generated-ai-img clickable-preview" data-src="${safeUrl}" data-prompt="${cleanAlt}" title="Click to open Fullscreen Lightbox">` +
+                        `<div class="image-media-overlay">` +
+                            `<button type="button" class="image-overlay-btn download-img-btn" data-url="${safeUrl}" data-prompt="${cleanAlt}">` +
+                                `<i data-lucide="download"></i><span>Download</span>` +
+                            `</button>` +
+                            `<button type="button" class="image-overlay-btn copy-img-url-btn" data-url="${safeUrl}">` +
+                                `<i data-lucide="link"></i><span>Copy Link</span>` +
+                            `</button>` +
+                        `</div>` +
+                    `</div>` +
+                    `<div class="image-media-footer">` +
+                        `<div class="image-media-prompt-row">` +
+                            `<span class="image-media-prompt-text">✨ <strong>Prompt:</strong> ${cleanAlt}</span>` +
+                            `<span class="image-engine-tag">POLLINATIONS · FLUX</span>` +
+                        `</div>` +
+                    `</div>` +
+                `</div>`
+            );
+            return `@@SHIVI_MEDIA_${index}@@`;
+        });
 
-        // Tables parser
-        if (parsed.includes('|')) {
-            const lines = parsed.split('\n');
-            let inTable = false;
-            let tableHtml = '';
-            const newLines = [];
+        parsed = parsed.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+|\/[^\s\)]+)\)/g, (match, linkText, url) => {
+            const lowerUrl = url.toLowerCase();
+            const lowerLabel = linkText.toLowerCase();
+            if (lowerUrl.endsWith('.pptx') || lowerLabel.includes('.pptx') || lowerLabel.includes('download presentation')) {
+                const index = mediaBlocks.length;
+                const safeUrl = escapeHtml(url);
+                mediaBlocks.push(
+                    `<a href="${safeUrl}" class="download-ppt-btn" download style="display: inline-flex; margin: 8px 0; text-decoration: none;"><i data-lucide="download"></i> <span>${escapeHtml(linkText)}</span></a>`
+                );
+                return `@@SHIVI_MEDIA_${index}@@`;
+            }
+            return match;
+        });
 
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (line.startsWith('|') && line.endsWith('|')) {
-                    if (line.includes('---')) continue;
-                    const cells = line.split('|').slice(1, -1).map(c => c.trim());
-                    if (!inTable) {
-                        inTable = true;
-                        tableHtml = '<table><thead><tr>' + cells.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
-                    } else {
-                        tableHtml += '<tr>' + cells.map(c => `<td>${c}</td>`).join('') + '</tr>';
+        // 4. Normalize malformed headings (e.g. "✨ ### Title" -> "### ✨ Title", "###Title" -> "### Title")
+        parsed = parsed.replace(
+            /^[ \t]*((?:[\u2600-\u27BF\uFE0F\u200D]|[\uD83C-\uDBFF][\uDC00-\uDFFF])+)[ \t]*(#{1,6})[ \t]*/gm,
+            '$2 $1 '
+        );
+        parsed = parsed.replace(/^(#{1,6})([^\s#])/gm, '$1 $2');
+
+        let html = '';
+        const hasMarked = typeof window !== 'undefined' && window.marked && (typeof window.marked.parse === 'function' || typeof window.marked === 'function');
+
+        if (hasMarked) {
+            html = typeof window.marked.parse === 'function'
+                ? window.marked.parse(parsed, { gfm: true, breaks: true })
+                : window.marked(parsed, { gfm: true, breaks: true });
+
+            if (typeof window !== 'undefined' && window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                html = window.DOMPurify.sanitize(html, {
+                    ADD_ATTR: ['target', 'rel']
+                });
+            }
+
+            html = html.replace(/<a\s+href="(https?:\/\/[^"]+)"([^>]*)>/gi, (m, href, rest) => {
+                if (/target=/i.test(rest)) return m;
+                return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="chat-link"${rest}>`;
+            });
+        } else {
+            // CommonMark-compatible lightweight fallback (used if CDN marked fails or in headless tests)
+            const inlineCodes = [];
+            let fb = escapeHtml(parsed).replace(/`([^`\n]+)`/g, (m, code) => {
+                const idx = inlineCodes.length;
+                inlineCodes.push(`<code>${code}</code>`);
+                return `@@SHIVI_ICODE_${idx}@@`;
+            });
+
+            fb = fb.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+|\/[^\s\)]+)\)/g, (m, linkText, url) => {
+                return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="chat-link">${linkText}</a>`;
+            });
+
+            fb = fb.replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+            fb = fb.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>');
+            fb = fb.replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+
+            inlineCodes.forEach((snippet, i) => {
+                fb = fb.replace(`@@SHIVI_ICODE_${i}@@`, snippet);
+            });
+
+            const lines = fb.split('\n');
+            const blocks = [];
+            let i = 0;
+
+            while (i < lines.length) {
+                const line = lines[i];
+                const trimmed = line.trim();
+
+                if (!trimmed) {
+                    i++;
+                    continue;
+                }
+
+                // ATX headings (# through ######)
+                const hMatch = line.match(/^[ \t]*(#{1,6})[ \t]+(.+)$/);
+                if (hMatch) {
+                    const lvl = hMatch[1].length;
+                    blocks.push(`<h${lvl}>${hMatch[2].trim()}</h${lvl}>`);
+                    i++;
+                    continue;
+                }
+
+                // Blockquotes (&gt; because escaped above)
+                if (/^[ \t]*&gt;[ \t]*/.test(line)) {
+                    const quoteLines = [];
+                    while (i < lines.length && /^[ \t]*&gt;[ \t]?/.test(lines[i])) {
+                        quoteLines.push(lines[i].replace(/^[ \t]*&gt;[ \t]?/, ''));
+                        i++;
                     }
-                } else {
-                    if (inTable) {
-                        tableHtml += '</tbody></table>';
-                        newLines.push(tableHtml);
-                        inTable = false;
-                        tableHtml = '';
+                    blocks.push(`<blockquote>${quoteLines.join('<br>')}</blockquote>`);
+                    continue;
+                }
+
+                // Tables
+                if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+                    const rows = [];
+                    while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+                        const rowLine = lines[i].trim();
+                        i++;
+                        if (/^\|[\s:\-\|]+\|$/.test(rowLine)) continue;
+                        rows.push(rowLine.split('|').slice(1, -1).map(c => c.trim()));
                     }
-                    newLines.push(line);
+                    if (rows.length > 0) {
+                        let tHtml = '<table><thead><tr>' + rows[0].map(c => `<th>${c}</th>`).join('') + '</tr></thead>';
+                        if (rows.length > 1) {
+                            tHtml += '<tbody>' + rows.slice(1).map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody>';
+                        }
+                        tHtml += '</table>';
+                        blocks.push(tHtml);
+                    }
+                    continue;
+                }
+
+                // Unordered lists (-, *, +)
+                if (/^[ \t]*[-*+][ \t]+/.test(line)) {
+                    const items = [];
+                    while (i < lines.length && /^[ \t]*[-*+][ \t]+/.test(lines[i])) {
+                        items.push(`<li>${lines[i].replace(/^[ \t]*[-*+][ \t]+/, '').trim()}</li>`);
+                        i++;
+                    }
+                    blocks.push(`<ul>${items.join('')}</ul>`);
+                    continue;
+                }
+
+                // Ordered lists (1., 2., ...)
+                if (/^[ \t]*\d+\.[ \t]+/.test(line)) {
+                    const items = [];
+                    while (i < lines.length && /^[ \t]*\d+\.[ \t]+/.test(lines[i])) {
+                        items.push(`<li>${lines[i].replace(/^[ \t]*\d+\.[ \t]+/, '').trim()}</li>`);
+                        i++;
+                    }
+                    blocks.push(`<ol>${items.join('')}</ol>`);
+                    continue;
+                }
+
+                // Paragraphs (stop at block boundary)
+                const paraLines = [];
+                while (
+                    i < lines.length &&
+                    lines[i].trim() &&
+                    !/^[ \t]*#{1,6}[ \t]+/.test(lines[i]) &&
+                    !/^[ \t]*&gt;[ \t]?/.test(lines[i]) &&
+                    !/^[ \t]*[-*+][ \t]+/.test(lines[i]) &&
+                    !/^[ \t]*\d+\.[ \t]+/.test(lines[i]) &&
+                    !(lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|'))
+                ) {
+                    paraLines.push(lines[i].trim());
+                    i++;
+                }
+                if (paraLines.length) {
+                    blocks.push(`<p>${paraLines.join('<br>')}</p>`);
                 }
             }
-            if (inTable) {
-                tableHtml += '</tbody></table>';
-                newLines.push(tableHtml);
-            }
-            parsed = newLines.join('\n');
+            html = blocks.join('\n');
         }
 
-        // Math & LaTeX Equation Rendering ($$...$$ display, $...$ inline)
-        parsed = parsed.replace(/\$\$([\s\S]*?)\$\$/g, (match, eq) => {
-            if (window.katex) {
-                try {
-                    return `<div class="math-display">${window.katex.renderToString(eq.trim(), { displayMode: true, throwOnError: false })}</div>`;
-                } catch(e) {}
+        // 5. Re-inject protected media, math, and fenced code blocks cleanly
+        mediaBlocks.forEach((snippet, idx) => {
+            const token = `@@SHIVI_MEDIA_${idx}@@`;
+            html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>`, 'g'), snippet).split(token).join(snippet);
+        });
+        mathBlocks.forEach((snippet, idx) => {
+            const token = `@@SHIVI_MATH_${idx}@@`;
+            if (snippet.startsWith('<div')) {
+                html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>`, 'g'), snippet);
             }
-            return `<div class="math-display" style="text-align: center; margin: 10px 0; font-family: 'JetBrains Mono', monospace; background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 6px; overflow-x: auto;">$$ ${escapeHtml(eq.trim())} $$</div>`;
+            html = html.split(token).join(snippet);
         });
-        parsed = parsed.replace(/(^|[^\\])\$([^\$\n]+?)\$/g, (match, prefixChar, eq) => {
-            if (window.katex) {
-                try {
-                    return `${prefixChar}<span class="math-inline">${window.katex.renderToString(eq.trim(), { displayMode: false, throwOnError: false })}</span>`;
-                } catch(e) {}
-            }
-            return `${prefixChar}<code class="math-inline" style="background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono', monospace;">$${escapeHtml(eq.trim())}$</code>`;
+        codeBlocks.forEach((block, idx) => {
+            const token = `@@SHIVI_CODE_${idx}@@`;
+            html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>`, 'g'), block).split(token).join(block);
         });
 
-        // Paragraphs & Line Breaks
-        parsed = parsed.replace(/\n\n+/g, '</p><p>');
-        parsed = `<p>${parsed}</p>`;
-        parsed = parsed.replace(/<p><\/p>/g, '');
-        parsed = parsed.replace(/<p>(<h[1-3]>.*?<\/h[1-3]>)<\/p>/g, '$1');
-        parsed = parsed.replace(/<p>(<blockquote>.*?<\/blockquote>)<\/p>/g, '$1');
-        parsed = parsed.replace(/<p>(<table>.*?<\/table>)<\/p>/g, '$1');
-        parsed = parsed.replace(/<p>(<ul>.*?<\/ul>)<\/p>/g, '$1');
-        parsed = parsed.replace(/<p>(<div class="math-display">.*?<\/div>)<\/p>/g, '$1');
-        parsed = parsed.replace(/\n/g, '<br>');
+        return html;
+    }
 
-        // Re-inject code blocks
-        codeBlocks.forEach((block, i) => {
-            parsed = parsed.replace(`__CODE_BLOCK_${i}__`, block);
-            parsed = parsed.replace(`<p>__CODE_BLOCK_${i}__</p>`, block);
-        });
-
-        return parsed;
+    function cleanKnowledgeFactsForDisplay(rawContext) {
+        return String(rawContext || '')
+            .split(/\n{2,}/)
+            .map(b => b.trim())
+            .filter(Boolean)
+            .map(entry => {
+                const m = entry.match(/^\[Knowledge:\s*([^\]]+)\]\s*(?:\([^)]*\))?\s*:\s*([\s\S]+)$/);
+                return m ? `**${m[1].trim()}:** ${m[2].trim()}` : entry;
+            })
+            .join('\n\n');
     }
 
     // ==========================================
@@ -2539,12 +2659,12 @@
 
         if (!matched.length) {
             if (/brain|knowledge|memory|facts|store|data|api/i.test(userQuery)) {
-                return state.knowledgeBase.filter(i => i.id !== 'kb_creator').slice(0, 3).map(i => `[Knowledge: ${i.title}] (${i.category}): ${i.content}`).join('\n\n');
+                return state.knowledgeBase.filter(i => i.id !== 'kb_creator').slice(0, 3).map(i => `${i.title}: ${i.content}`).join('\n\n');
             }
             return '';
         }
 
-        return matched.slice(0, 4).map(i => `[Knowledge: ${i.title}] (${i.category}): ${i.content}`).join('\n\n');
+        return matched.slice(0, 4).map(i => `${i.title}: ${i.content}`).join('\n\n');
     }
 
     // ==========================================
@@ -2556,14 +2676,31 @@
 
         // Persona prefix phrasing
         const personaCfg = PERSONA_CONFIG[state.currentPersona] || PERSONA_CONFIG.companion;
-        const prefix = personaCfg.prefix || '✨ ';
+        const prefix = personaCfg.prefix ?? '';
 
-        // 0. Deterministic Identity Check
+        // 0. Deterministic Creator/Identity Check
         if (isIdentityQuery(text)) {
             return IDENTITY_DIRECT_REPLY;
         }
 
-        // 1. Math Calculation Evaluator (arithmetic, functions, powers, percentages)
+        // 1. Explicit Memory Inspection Command (/memory or /brain only)
+        if (/^\/(?:memory|brain)\b/i.test(text)) {
+            const cleanFacts = cleanKnowledgeFactsForDisplay(knowledgeContext);
+            if (cleanFacts) {
+                return `${prefix}### Saved Knowledge Notes\n\n${cleanFacts}`;
+            }
+            return `${prefix}No custom Brain notes matched that query yet. You can add notes anytime from **Brain Hub**.`;
+        }
+
+        // 2. Conversational Greetings, Self-Intro & Capabilities (answered warmly before fallbacks)
+        if (
+            /^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower) ||
+            /\b(who are you|what are you|what is your name|what is shivi ?ai|who is shivi ?ai|what can you do|introduce yourself|tell me about yourself|your capabilities)\b/i.test(lower)
+        ) {
+            return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft polished writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam-ready notes.\n- **Code & Architecture** — Write, debug, and refactor code across Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and multi-slide PowerPoint decks directly in the workspace.\n- **Live Voice Mode** — Have natural hands-free voice conversations anytime.\n\nWhat would you like to explore today?`;
+        }
+
+        // 3. Math Calculation Evaluator (arithmetic, functions, powers, percentages)
         const mathMatch = text.match(/^(?:calculate|compute|what is|solve)?\s*([0-9\.\s\+\-\*\/\^\(\)\%\,\e\pi]+)\s*\??$/i);
         if (mathMatch && mathMatch[1] && /[0-9]/.test(mathMatch[1]) && /[\+\-\*\/\^\%]/.test(mathMatch[1])) {
             try {
@@ -2574,16 +2711,11 @@
                 if (/^[0-9\.\s\+\-\*\/\(\)\%Math\.PIE]+$/.test(expr)) {
                     // eslint-disable-next-line no-eval
                     const result = Function(`"use strict"; return (${expr})`)();
-                    return `${prefix}### 🔢 Math Calculation\n\n**Expression:** \`${mathMatch[1].trim()}\`\n**Answer:** **\`${result}\`**\n\n*(Calculated with Shivi Math Engine)*`;
+                    return `${prefix}### Math Calculation\n\n**Expression:** \`${mathMatch[1].trim()}\`\n**Answer:** **\`${result}\`**\n\n*(Calculated with Shivi Math Engine)*`;
                 }
             } catch (e) {
                 // fallback
             }
-        }
-
-        // 2. If specific knowledge is retrieved from Brain, use it directly
-        if (knowledgeContext && (/what|how|explain|who|tell|recall|brain|knowledge|memory|api|store|file/i.test(lower))) {
-            return prefix + `### 🧠 Retrieved from Shivi Brain Knowledge Base\n\nBased on stored memory records:\n\n${knowledgeContext}\n\n*Would you like to update, export, or add new facts to my Brain?*`;
         }
 
         // 3. Quantum Computing
@@ -2715,24 +2847,25 @@ Which concept would you like to build an MVP blueprint for?`;
             return prefix + jokes[Math.floor(Math.random() * jokes.length)];
         }
 
-        // 9. Greetings
-        if (/^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower)) {
-            return `${prefix}Hello there! 👋 I am **Shivi AI**, your next-generation intelligent companion.\n\nHow can I help you today? You can ask me to:\n- 💡 Explain any topic or brainstorm ideas\n- 💻 Write, debug, or optimize code\n- 🧠 Query your custom Brain Knowledge Base\n- 🔑 Connect **Google Gemini, Groq, or OpenAI** via the **Brain Hub** for unlimited real-time intelligence!`;
+        // 10. Natural Knowledge Synthesis or General Overview
+        const cleanFacts = cleanKnowledgeFactsForDisplay(knowledgeContext);
+        if (cleanFacts) {
+            return prefix + `Here is what I can share about that:\n\n${cleanFacts}\n\nLet me know if you'd like me to go deeper into any part of this!`;
         }
 
-        // 10. Comprehensive General Fallback with Guidance
-        return prefix + `### 💡 Analysis: ${escapeHtml(userText)}
+        const safeTopic = userText.replace(/[<>]/g, '');
+        return prefix + `### Overview: ${safeTopic}
 
-Here is a structured overview:
+Here is a structured starting point:
 
-1. **Key Insights**:
-   - **Context**: Exploring **${escapeHtml(userText)}** requires considering the primary goals, key requirements, and best practices.
-   - **Implementation**: Formulate a structured step-by-step approach to validate each assumption.
+1. **Key Insights:**
+   - Exploring **${safeTopic}** starts with understanding its core goals, constraints, and real-world use cases.
+   - Break complex steps into small verifiable pieces and iterate from concrete examples.
 
-2. **Next Steps**:
-   - For real-time, comprehensive answers to any question, connect a free API key in **Brain Hub (🧠)** (e.g. **Google Gemini** or **Groq Cloud**).
+2. **Live AI Mode:**
+   - For real-time generative answers across any topic, add a free **Groq** or **Google Gemini** key in **Brain Hub**.
 
-*Would you like me to dive deeper into technical specifications, write code, or explore other perspectives?*`;
+*Would you like me to dive deeper into technical details, write code, or explore other angles?*`;
     }
 
     // ==========================================
@@ -2762,7 +2895,7 @@ Active Operating Mode: ${personaCfg.name}
 Tone & Style: ${personaCfg.prompt}
 
 Global Brain Instructions: ${state.systemInstructions || 'Be deeply empathetic, warm, encouraging, and helpful.'}
-${knowledgeContext ? `\n[RELEVANT BRAIN KNOWLEDGE CONTEXT]:\n${knowledgeContext}\n` : ''}`;
+${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeContext}\n(Use any helpful background facts silently and naturally in your conversational reply. NEVER quote '[Knowledge: ...]' labels, NEVER say 'Retrieved from Shivi Brain Memory', and NEVER ask the user to modify or query Brain records.)\n` : ''}`;
 
         // 1. First, attempt calling the backend server endpoint (/api/chat)
         try {

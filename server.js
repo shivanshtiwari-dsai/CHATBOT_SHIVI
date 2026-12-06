@@ -1938,20 +1938,41 @@ async function createPptxFile(deck) {
 // ==========================================
 // SMART BUILT-IN REASONING ENGINE (OFFLINE / FALLBACK)
 // ==========================================
+function formatNaturalKnowledge(knowledgeContext = '') {
+    return String(knowledgeContext || '')
+        .split(/\n{2,}/)
+        .map(b => b.trim())
+        .filter(Boolean)
+        .map(entry => {
+            const m = entry.match(/^\[Knowledge:\s*([^\]]+)\]\s*(?:\([^)]*\))?\s*:\s*([\s\S]+)$/);
+            return m ? `**${m[1].trim()}:** ${m[2].trim()}` : entry;
+        })
+        .join('\n\n');
+}
+
 function executeSmartBuiltinEngine(query, persona = 'companion', knowledgeContext = '') {
     const text = query.trim();
     const lower = text.toLowerCase();
 
     const personaPrefixes = {
-        companion: `✨ `,
-        study: `📚 **[Study & Exam Tutor]**\n\n`,
-        coder: `💻 **[Code Architecture Mode]**\n\n`,
-        presentation: `📊 **[Presentation Strategy Mode]**\n\n`,
-        thinker: `🧠 **[Deep Research Mode]**\n\n`,
-        creative: `🎨 *[Creative Stream]*\n\n`,
-        speed: `⚡ `
+        companion: '',
+        study: `**[Study & Exam Tutor]**\n\n`,
+        coder: `**[Code Architecture Mode]**\n\n`,
+        presentation: `**[Presentation Strategy Mode]**\n\n`,
+        thinker: `**[Deep Research Mode]**\n\n`,
+        creative: `*[Creative Stream]*\n\n`,
+        speed: ''
     };
     const prefix = personaPrefixes[persona] || '';
+
+    // 0. Explicit Brain Memory command (/memory or /brain only)
+    if (/^\/(?:memory|brain)\b/i.test(text)) {
+        const cleanFacts = formatNaturalKnowledge(knowledgeContext);
+        if (cleanFacts) {
+            return `${prefix}### Saved Knowledge Notes\n\n${cleanFacts}`;
+        }
+        return `${prefix}No custom Brain notes matched that query yet. You can add notes anytime in **Brain Hub**.`;
+    }
 
     // 1. Math Evaluation
     const mathMatch = text.match(/^(?:calculate|compute|what is|solve)?\s*([0-9\.\s\+\-\*\/\^\(\)\%\,\e\pi]+)\s*\??$/i);
@@ -1964,22 +1985,25 @@ function executeSmartBuiltinEngine(query, persona = 'companion', knowledgeContex
             if (/^[0-9\.\s\+\-\*\/\(\)\%Math\.PIE]+$/.test(expr)) {
                 // eslint-disable-next-line no-eval
                 const result = Function(`"use strict"; return (${expr})`)();
-                return `${prefix}### 🔢 Calculation Result\n\n**Expression:** \`${mathMatch[1].trim()}\`\n**Answer:** **\`${result}\`**\n\n*(Calculated with Shivi Math Engine)*`;
+                return `${prefix}### Calculation Result\n\n**Expression:** \`${mathMatch[1].trim()}\`\n**Answer:** **\`${result}\`**\n\n*(Calculated with Shivi Math Engine)*`;
             }
         } catch (e) {
             // continue
         }
     }
 
-    // 2. Knowledge Memory Injection
-    if (knowledgeContext && (/what|who|tell|explain|brain|memory|knowledge|api|setting|store/i.test(lower))) {
-        return `${prefix}### 🧠 Retrieved from Shivi Brain Memory\n\nBased on your stored knowledge base:\n\n${knowledgeContext}\n\n*You can manage or add more custom facts in the **Brain Hub**.*`;
+    // 2. Conversational Greetings, Self-Intro & Capabilities
+    if (
+        /^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower) ||
+        /\b(who are you|what are you|what is your name|what is shivi ?ai|who is shivi ?ai|what can you do|introduce yourself|tell me about yourself|your capabilities)\b/i.test(lower)
+    ) {
+        return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft crisp writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam notes.\n- **Code & Architecture** — Write, debug, and refactor code in Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and multi-slide PowerPoint decks directly here.\n- **Live Voice Mode** — Have real-time hands-free voice conversations anytime.\n\nWhat would you like to explore today?`;
     }
 
     // 3. Programming & Code Request Handling
     if (/write (a|an)?\s*(code|script|function|program|class)|python|javascript|html|css|react|node|c\+\+|sql/i.test(lower)) {
         if (/python/i.test(lower)) {
-            return `${prefix}### 🐍 Python Implementation\n\nHere is a clean, modular solution:\n\n\`\`\`python
+            return `${prefix}### Python Implementation\n\nHere is a clean, modular solution:\n\n\`\`\`python
 def solution(data: list) -> dict:
     """Processes data efficiently with error handling."""
     if not data:
@@ -1995,10 +2019,10 @@ def solution(data: list) -> dict:
 if __name__ == '__main__':
     sample = ["apple", " banana ", "cherry"]
     print(solution(sample))
-\`\`\`\n\n> 💡 **Tip:** To generate live custom code for any specific scenario, connect **Google Gemini** or **Groq Cloud** in **Brain Hub (🧠)**!`;
+\`\`\`\n\n> **Tip:** Connect **Google Gemini** or **Groq Cloud** in **Brain Hub** to generate custom code for any specific scenario.`;
         }
 
-        return `${prefix}### ⚡ Code Utility Solution\n\n\`\`\`javascript
+        return `${prefix}### Code Utility Solution\n\n\`\`\`javascript
 /**
  * Executes a task with automatic retry and exponential backoff
  */
@@ -2017,18 +2041,20 @@ async function retryOperation(fn, maxRetries = 3, delay = 1000) {
 \`\`\`\n\n*Let me know if you need modifications or additional features!*`;
     }
 
-    // 4. Greetings
-    if (/^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower)) {
-        return `${prefix}Hello there! 👋 I am **Shivi AI**, your next-generation intelligent companion.\n\nHow can I assist you today? You can ask me to:\n- 💡 Explain complex concepts or brainstorm creative ideas\n- 💻 Write, debug, or optimize code across any programming language\n- 🧠 Query your custom Brain Knowledge Base\n- 🔑 Connect directly to **Google Gemini, Groq, or OpenAI** via the **Brain Hub**!`;
+    // 4. Help / Setup Guide
+    if (/how to use|api key|free key|setup|help|instructions/i.test(lower)) {
+        return `${prefix}### Shivi AI Setup & Multi-Engine Guide\n\nTo enable unrestricted real-time AI responses, connect a free API key:\n\n1. **Google Gemini (Recommended - Free):**\n   - Visit [Google AI Studio](https://aistudio.google.com/app/apikey)\n   - Click **Create API Key** and add it in **Brain Hub** or \`.env\` as \`GEMINI_API_KEY\`.\n\n2. **Groq Cloud (Ultra-Fast - Free):**\n   - Visit [Groq Cloud Console](https://console.groq.com/keys) and configure \`GROQ_API_KEY\`.\n\n3. **Custom Context:**\n   - Add personal notes anytime via **Brain Hub** to give ShiviAI background context.`;
     }
 
-    // 5. Help / Setup Guide
-    if (/how to use|api key|free key|setup|help|instructions/i.test(lower)) {
-        return `${prefix}### 🚀 Shivi AI Setup & Multi-Engine Guide\n\nTo enable unrestricted real-time AI responses to **any question in the universe**, connect a free API key:\n\n1. **Google Gemini (Recommended - 100% Free)**:\n   - Visit [Google AI Studio](https://aistudio.google.com/app/apikey)\n   - Click **Create API Key**\n   - Paste it in **Brain Hub** (top header) or your \`.env\` file as \`GEMINI_API_KEY\`.\n\n2. **Groq Cloud (Ultra-Fast - 100% Free)**:\n   - Visit [Groq Cloud Console](https://console.groq.com/keys)\n   - Generate a free key and enjoy 500+ tokens/sec inference speed!\n\n3. **Custom Brain Knowledge Base**:\n   - Open **Brain Hub ➔ Knowledge Base** to teach Shivi private memories, documents, and instructions!`;
+    // 5. Silent Knowledge Context Synthesis (clean natural wording, no internal tags)
+    const cleanFacts = formatNaturalKnowledge(knowledgeContext);
+    if (cleanFacts) {
+        return `${prefix}Here is what I can share about that:\n\n${cleanFacts}\n\nLet me know if you'd like me to explore any part of this further!`;
     }
 
     // 6. General Intelligent Answer Formulation
-    return `${prefix}### 💡 Analysis: ${escapeHtml(text)}\n\nHere is a comprehensive breakdown:\n\n1. **Core Concept**:\n   - **${escapeHtml(text)}** involves understanding the key relationships between its core components and practical use cases.\n\n2. **Key Insights & Actionable Points**:\n   - **Step 1**: Identify the primary objective and requirements.\n   - **Step 2**: Apply proven best practices and structured workflows.\n   - **Step 3**: Validate results and refine continuously.\n\n3. **Recommendation**:\n   - For deeper reasoning and instant live generative answers, switch on **Google Gemini** or **Groq** in the **Brain Hub (🧠)**.\n\n*Would you like more in-depth examples, code snippets, or alternative approaches on this topic?*`;
+    const safeTopic = text.replace(/[<>]/g, '');
+    return `${prefix}### Overview: ${safeTopic}\n\nHere is a concise starting breakdown:\n\n1. **Core Concept:**\n   - **${safeTopic}** centers on understanding its primary goals, building blocks, and practical constraints.\n\n2. **Next Steps:**\n   - Define the target outcome, work iteratively from simple examples, and verify results at each step.\n\n3. **Live AI Mode:**\n   - Connect a **Groq** or **Google Gemini** key in **Brain Hub** for real-time deep answers.\n\n*Would you like examples, code snippets, or a more detailed walkthrough?*`;
 }
 
 function escapeHtml(str) {
@@ -3201,7 +3227,7 @@ ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or H
                 systemPrompt += `\n[LIVE CALL VOICE MODE]: You are conversing in real-time on a phone voice call. Keep answers natural, clear, and concise (2 to 3 spoken sentences) unless asked for details. Absolutely do NOT output markdown tables, markdown headers (#), bullet lists, asterisks, or code blocks.`;
             }
             if (knowledgeContext) {
-                systemPrompt += `\n\n[RELEVANT BRAIN KNOWLEDGE MEMORY]:\n${knowledgeContext}\n(Use this verified knowledge context to answer accurate facts when applicable)`;
+                systemPrompt += `\n\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeContext}\n(Use any helpful facts silently and naturally in your response when applicable. NEVER quote raw '[Knowledge: ...]' labels, NEVER say 'Retrieved from Shivi Brain Memory', and NEVER ask the user to modify or query Brain records.)`;
             }
 
             // ============================================================

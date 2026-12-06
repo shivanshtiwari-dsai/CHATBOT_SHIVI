@@ -617,8 +617,27 @@ def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_co
     if custom_system:
         prompt += f"\nGlobal Custom Instructions: {custom_system}"
     if knowledge_context:
-        prompt += f"\n\n[RELEVANT BRAIN KNOWLEDGE MEMORY]:\n{knowledge_context}\n(Use this verified knowledge context to answer accurately when applicable)"
+        prompt += (
+            "\n\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n"
+            f"{knowledge_context}\n"
+            "(Use any helpful facts from this context silently and naturally in a warm, conversational tone. "
+            "NEVER output raw tags like '[Knowledge: ...]', NEVER say 'Retrieved from Shivi Brain Memory', and NEVER ask the user to modify or query Brain records.)"
+        )
     return prompt
+
+def _clean_knowledge_facts(knowledge_context: str) -> str:
+    """Strip internal [Knowledge: ...] (Category): wrappers so offline replies read naturally."""
+    cleaned_blocks = []
+    for block in re.split(r"\n{2,}", (knowledge_context or "").strip()):
+        entry = block.strip()
+        if not entry:
+            continue
+        m = re.match(r"^\[Knowledge:\s*([^\]]+)\]\s*(?:\([^)]*\))?\s*:\s*(.+)$", entry, re.DOTALL)
+        if m:
+            cleaned_blocks.append(f"**{m.group(1).strip()}:** {m.group(2).strip()}")
+        else:
+            cleaned_blocks.append(entry)
+    return "\n\n".join(cleaned_blocks)
 
 # ---------------------------------------------------------------------------
 # Smart Built-in Offline Reasoning Engine
@@ -628,13 +647,13 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
     lower = text.lower()
 
     prefixes = {
-        "companion": "✨ ",
-        "study": "📚 **[Study & Exam Tutor]**\n\n",
-        "coder": "💻 **[Code Architecture Mode]**\n\n",
-        "presentation": "📊 **[Presentation Strategy Mode]**\n\n",
-        "thinker": "🧠 **[Deep Research Mode]**\n\n",
-        "creative": "🎨 *[Creative Stream]*\n\n",
-        "speed": "⚡ "
+        "companion": "",
+        "study": "**[Study & Exam Tutor]**\n\n",
+        "coder": "**[Code Architecture Mode]**\n\n",
+        "presentation": "**[Presentation Strategy Mode]**\n\n",
+        "thinker": "**[Deep Research Mode]**\n\n",
+        "creative": "*[Creative Stream]*\n\n",
+        "speed": ""
     }
     prefix = prefixes.get(persona, "")
 
@@ -642,7 +661,14 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
     if is_identity_query(text):
         return IDENTITY_DIRECT_REPLY
 
-    # 1. Math evaluation
+    # 1. Explicit Memory Inspection Command (/memory or /brain only)
+    if re.match(r"^/(?:memory|brain)\b", text, re.IGNORECASE):
+        facts = _clean_knowledge_facts(knowledge_context)
+        if facts:
+            return f"{prefix}### Saved Knowledge Notes\n\n{facts}"
+        return f"{prefix}No custom Brain notes matched that query yet. You can add custom notes anytime from **Brain Hub**."
+
+    # 2. Math evaluation
     math_match = re.match(r"^(?:calculate|compute|what is|solve)?\s*([0-9\.\s\+\-\*\/\^\(\)\%,epi]+)\s*\??$", text, re.IGNORECASE)
     if math_match and any(c in math_match.group(1) for c in "+-*/%^"):
         expr = math_match.group(1).replace("^", "**").replace("pi", str(math.pi)).replace("e", str(math.e))
@@ -651,19 +677,36 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
             if all(c in allowed_chars for c in expr):
                 # Safe evaluation
                 result = eval(expr, {"__builtins__": None}, {})
-                return f"{prefix}### 🔢 Calculation Result\n\n**Expression:** `{math_match.group(1).strip()}`\n**Answer:** **`{result}`**\n\n*(Calculated with Shivi Math Engine)*"
+                return f"{prefix}### Calculation Result\n\n**Expression:** `{math_match.group(1).strip()}`\n**Answer:** **`{result}`**\n\n*(Calculated with Shivi Math Engine)*"
         except Exception:
             pass
 
-    # 2. Knowledge Retrieval Match
-    if knowledge_context and any(w in lower for w in ["what", "who", "tell", "explain", "brain", "memory", "knowledge", "setting"]):
-        return f"{prefix}### 🧠 Retrieved from Shivi Brain Memory\n\nBased on your stored knowledge base:\n\n{knowledge_context}\n\n*You can manage custom records in the **Brain Hub**.*"
+    # 3. Conversational Greetings, Self-Intro & Capabilities
+    is_intro_or_greeting = bool(
+        re.match(r"^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b", lower)
+        or re.search(
+            r"\b(who are you|what are you|what is your name|what is shivi ?ai|who is shivi ?ai|what can you do|introduce yourself|tell me about yourself|your capabilities)\b",
+            lower,
+        )
+    )
+    if is_intro_or_greeting:
+        return (
+            f"{prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\n"
+            "I'm here to make your learning, building, and everyday tasks effortless.\n\n"
+            "### What I Can Help You With\n"
+            "- **Natural Q&A & Brainstorming** — Ask anything, explore ideas, or draft polished writing.\n"
+            "- **Study & Exam Tutor** — Intuitive explanations, step-by-step derivations, and crisp revision notes.\n"
+            "- **Code & Debugging** — Clean implementations and architecture guidance across Python, JS, C++, SQL, and more.\n"
+            "- **Images & Presentations** — Generate AI artwork and structured PowerPoint decks directly in the workspace.\n"
+            "- **Live Voice Mode** — Talk naturally hands-free whenever you want.\n\n"
+            "What would you like to explore today?"
+        )
 
-    # 3. Code Generation Request
-    if any(k in lower for k in ["code", "script", "function", "program", "python", "javascript", "html", "api"]):
+    # 4. Code Generation Request
+    if any(k in lower for k in ["code", "script", "function", "program", "python", "javascript", "html"]):
         if "python" in lower:
             return (
-                f"{prefix}### 🐍 Python Production Solution\n\n"
+                f"{prefix}### Python Solution\n\n"
                 "```python\n"
                 "import asyncio\n"
                 "from typing import List, Dict, Any\n\n"
@@ -678,11 +721,11 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
                 "    test_data = [{'id': 1, 'name': 'Item A'}, {'id': 2, 'valid': False}]\n"
                 "    print(asyncio.run(process_pipeline(test_data)))\n"
                 "```\n\n"
-                "> 💡 **Tip:** To generate live custom code for any specific scenario, connect **Google Gemini** or **Groq Cloud** in **Brain Hub (🧠)**!"
+                "> **Tip:** Connect a **Google Gemini** or **Groq** key in **Brain Hub** to generate custom code tailored to your exact use case."
             )
         else:
             return (
-                f"{prefix}### ⚡ High-Performance Utility Function\n\n"
+                f"{prefix}### Code Utility Solution\n\n"
                 "```javascript\n"
                 "async function retryOperation(fn, maxRetries = 3, delay = 1000) {\n"
                 "    for (let attempt = 1; attempt <= maxRetries; attempt++) {\n"
@@ -695,27 +738,21 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
                 "    }\n"
                 "}\n"
                 "```\n\n"
-                "*Connect an API key in **Brain Hub** to generate unrestricted live solutions!*"
+                "*Connect an API key in **Brain Hub** to generate live custom code for any language or framework.*"
             )
 
-    # 4. Greetings
-    if re.search(r"\b(hi|hello|hey|greetings|hola|namaste|sup|yo)\b", lower):
-        return (
-            f"{prefix}Hello there! 👋 I am **Shivi AI**, your intelligent companion.\n\n"
-            "How can I help you today? You can ask me to:\n"
-            "- ⚡ Answer questions with instant speed via **Groq** or **Gemini**\n"
-            "- 💻 Write, debug, and architect clean code\n"
-            "- 🎨 Generate stunning visual art and photos via **Flux AI**\n"
-            "- 🧠 Query your personal knowledge base in **Brain Hub**!"
-        )
+    # 5. Synthesize background context naturally when offline (no internal tags)
+    facts = _clean_knowledge_facts(knowledge_context)
+    if facts:
+        return f"{prefix}Here is what I can share about that:\n\n{facts}\n\nLet me know if you'd like me to explore any part of this further!"
 
-    # 5. General Answer
+    # 6. General Answer
     return (
-        f"{prefix}### 💡 Analysis: {query}\n\n"
-        "Here is a structured overview:\n\n"
-        f"1. **Core Objective**: Addressing `{query}` systematically.\n"
-        "2. **Best Practices**: Implement modular logic, validate constraints, and measure latency.\n"
-        "3. **Recommendation**: For deeper real-time generative responses, activate your free **Google Gemini** or **Groq** key in **Brain Hub (🧠)**.\n\n"
+        f"{prefix}### Overview: {query}\n\n"
+        "Here is a structured starting point:\n\n"
+        f"1. **Core Objective:** Break `{query}` down into clear goals and constraints.\n"
+        "2. **Best Practices:** Keep logic modular, validate edge cases early, and verify outputs.\n"
+        "3. **Live AI Mode:** Add a free **Google Gemini** or **Groq** key in **Brain Hub** for deeper real-time generative answers.\n\n"
         "*Would you like code examples, architecture breakdowns, or further details on this topic?*"
     )
 
