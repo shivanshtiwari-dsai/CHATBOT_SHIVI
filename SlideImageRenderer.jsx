@@ -71,15 +71,15 @@ export const SlideImageRenderer = ({ slide, topic, index, isActive }) => {
   };
 
   if (!isActive && !imgSrc) {
-    return <div className="w-full h-full bg-slate-900/40 rounded-2xl animate-pulse" />;
+    return <div className="w-full h-full bg-[var(--layer-1)] rounded-[var(--radius-md)] animate-pulse" />;
   }
 
   return (
-    <div className="relative w-full h-full min-h-[320px] max-h-[460px] rounded-2xl overflow-hidden border border-slate-800 bg-slate-950/80 shadow-2xl flex items-center justify-center">
+    <div className="relative w-full h-full min-h-[320px] max-h-[464px] rounded-[var(--radius-md)] overflow-hidden border border-white/[0.08] bg-[var(--layer-1)] shadow-[var(--glass-highlight)] flex items-center justify-center">
       {loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/70 backdrop-blur-sm z-10">
-          <div className="w-7 h-7 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs text-slate-400 mt-2">Loading slide visual...</span>
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--layer-1)] backdrop-blur-[20px] z-10">
+          <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+          <span className="text-[var(--text-sm)] font-medium leading-[1.4] text-slate-400 mt-2">Loading slide visual...</span>
         </div>
       )}
 
@@ -95,8 +95,8 @@ export const SlideImageRenderer = ({ slide, topic, index, isActive }) => {
 
       {/* Floating Prompt Pill */}
       {(slide?.image_prompt || slide?.visual_prompt) && (
-        <div className="absolute bottom-3 left-3 right-3 p-2 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-800 text-[11px] text-slate-300 truncate">
-          <span className="text-cyan-400 font-bold mr-1.5">✦</span>
+        <div className="absolute bottom-2 left-2 right-2 p-2 rounded-[var(--radius-sm)] bg-[var(--layer-2)] backdrop-blur-[20px] border border-white/[0.08] shadow-[var(--glass-highlight)] text-[var(--text-sm)] font-medium leading-[1.4] text-slate-300 truncate">
+          <span className="text-cyan-400 font-bold mr-1">✦</span>
           {slide.image_prompt || slide.visual_prompt}
         </div>
       )}

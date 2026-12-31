@@ -117,22 +117,22 @@ export default function ThemeModal({
       aria-labelledby="theme-modal-title"
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] bg-[#111827]/90 text-slate-100 rounded-2xl border border-white/10 shadow-2xl backdrop-blur-xl overflow-hidden flex flex-col transform transition-all duration-200 scale-100"
+        className="w-full max-w-3xl max-h-[90vh] bg-[var(--layer-3)] text-slate-100 rounded-[var(--radius-lg)] border border-white/[0.08] shadow-[var(--glass-highlight)] backdrop-blur-[20px] overflow-hidden flex flex-col transform transition-all duration-200 scale-100"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-white/10 bg-white/[0.02]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-pink-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-              <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08] bg-white/[0.02]">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-[var(--radius-md)] bg-gradient-to-tr from-cyan-500 to-pink-500 flex items-center justify-center">
+              <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
               </svg>
             </div>
             <div>
-              <h3 id="theme-modal-title" className="text-xl font-bold text-white tracking-tight">
+              <h3 id="theme-modal-title" className="text-[var(--text-lg)] font-semibold leading-[1.4] text-white tracking-tight">
                 Select UI Theme
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-[var(--text-sm)] font-medium leading-[1.4] text-slate-400 mt-1">
                 Choose an aesthetic visual palette for your ShiviAI workspace
               </p>
             </div>
@@ -141,7 +141,7 @@ export default function ThemeModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
             title="Close modal (Esc)"
             aria-label="Close"
           >
@@ -152,7 +152,7 @@ export default function ThemeModal({
         </div>
 
         {/* Theme Cards Grid */}
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-144px)]">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             {THEME_PALETTES.map((theme) => {
               const isSelected = activeTheme === theme.id;
@@ -168,31 +168,30 @@ export default function ThemeModal({
                       handleSelectTheme(theme.id);
                     }
                   }}
-                  className={`relative flex flex-col justify-between p-4 rounded-xl cursor-pointer border transition-all duration-200 select-none group outline-none
+                  className={`relative flex flex-col justify-between p-4 rounded-[var(--radius-md)] cursor-pointer border transition-all duration-200 select-none group outline-none
                     ${isSelected
-                      ? 'bg-white/[0.08] border-cyan-400 shadow-lg'
-                      : 'bg-white/[0.03] border-white/10 hover:border-white/30 hover:bg-white/[0.06] hover:-translate-y-1 hover:shadow-md'
+                      ? 'bg-[var(--layer-3)] border-cyan-400 shadow-[var(--glass-highlight)]'
+                      : 'bg-[var(--layer-2)] border-white/[0.08] hover:border-white/25 hover:bg-[var(--layer-3)] hover:-translate-y-1 shadow-[var(--glass-highlight)]'
                     }`}
                   style={{
-                    borderColor: isSelected ? theme.primary : undefined,
-                    boxShadow: isSelected ? `0 0 24px ${theme.borderGlow}` : undefined
+                    borderColor: isSelected ? theme.primary : undefined
                   }}
                 >
                   {/* Card Title & Active Badge */}
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-xl" role="img" aria-label={theme.name}>
+                        <span className="text-[var(--text-lg)] leading-[1.4]" role="img" aria-label={theme.name}>
                           {theme.icon}
                         </span>
-                        <h4 className="font-semibold text-sm text-white tracking-tight">
+                        <h4 className="font-semibold text-[var(--text-md)] leading-[1.6] text-white tracking-tight">
                           {theme.name}
                         </h4>
                       </div>
 
                       {isSelected && (
                         <span
-                          className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider text-black shadow-sm"
+                          className="inline-flex items-center gap-1 text-[var(--text-sm)] font-medium leading-[1.4] px-2 py-1 rounded-full uppercase tracking-wider text-black"
                           style={{ backgroundColor: theme.primary }}
                         >
                           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -203,36 +202,36 @@ export default function ThemeModal({
                       )}
                     </div>
 
-                    <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-4">
+                    <p className="text-[var(--text-sm)] font-medium text-slate-400 line-clamp-2 leading-[1.4] mb-4">
                       {theme.description}
                     </p>
                   </div>
 
                   {/* Preview Palette Dots & Gradient */}
                   <div
-                    className="flex items-center justify-between px-3 py-2 rounded-lg border border-white/5"
+                    className="flex items-center justify-between px-4 py-2 rounded-[var(--radius-sm)] border border-white/[0.08]"
                     style={{ backgroundColor: theme.background }}
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <span
-                        className="w-3.5 h-3.5 rounded-full shadow-sm ring-1 ring-white/10"
+                        className="w-4 h-4 rounded-full ring-1 ring-white/10"
                         style={{ backgroundColor: theme.primary }}
                         title={`Primary: ${theme.primary}`}
                       />
                       <span
-                        className="w-3.5 h-3.5 rounded-full shadow-sm ring-1 ring-white/10"
+                        className="w-4 h-4 rounded-full ring-1 ring-white/10"
                         style={{ backgroundColor: theme.accent }}
                         title={`Accent: ${theme.accent}`}
                       />
                       <span
-                        className="w-3.5 h-3.5 rounded-full shadow-sm ring-1 ring-white/20"
+                        className="w-4 h-4 rounded-full ring-1 ring-white/20"
                         style={{ backgroundColor: theme.background }}
                         title={`Background: ${theme.background}`}
                       />
                     </div>
 
                     <div
-                      className="w-12 h-2 rounded-full shadow-inner"
+                      className="w-12 h-2 rounded-full"
                       style={{ background: theme.gradient }}
                     />
                   </div>
@@ -243,8 +242,8 @@ export default function ThemeModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-white/10 bg-white/[0.02]">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+        <div className="flex items-center justify-between px-6 py-4 border-t border-white/[0.08] bg-white/[0.02]">
+          <div className="flex items-center gap-2 text-[var(--text-sm)] font-medium leading-[1.4] text-slate-400">
             <svg className="w-4 h-4 text-cyan-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
@@ -253,7 +252,7 @@ export default function ThemeModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-200 bg-white/10 hover:bg-white/15 rounded-lg transition-colors"
+            className="px-4 py-2 text-[var(--text-md)] font-normal leading-[1.6] text-slate-200 bg-white/10 hover:bg-white/15 rounded-[var(--radius-sm)] transition-colors"
           >
             Close
           </button>

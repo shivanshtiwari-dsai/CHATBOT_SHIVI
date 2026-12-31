@@ -441,6 +441,7 @@ class ChatRequest(BaseModel):
     attachments: Optional[List[Dict[str, Any]]] = None
     voice_mode: bool = False
     mode: Optional[str] = None
+    language: Optional[str] = "English"
 
 class StudyMaterialRequest(BaseModel):
     topic: str
@@ -599,24 +600,67 @@ PERSONA_PROMPTS = {
     "speed": f"{BASE_PERSONA} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark."
 }
 
+VOICE_LANGUAGE_RULES = {
+    "english": "Reply strictly in natural, conversational Indian English.",
+    "hinglish": (
+        "Reply strictly in Hinglish: use natural everyday spoken Hindi-English mixed words written in Latin script "
+        "like a friendly Indian peer (for example: 'Haan bilkul, main samjhati hoon...'). Never use Devanagari script."
+    ),
+    "hindi": "Reply strictly in natural spoken Hindi using Devanagari script.",
+    "marathi": "Reply strictly in natural spoken Marathi using Devanagari script.",
+    "bengali": "Reply strictly in natural spoken Bengali using Bengali script.",
+    "tamil": "Reply strictly in natural spoken Tamil using Tamil script.",
+}
+
 VOICE_CONVERSATION_DIRECTIVE = (
-    "\n\n[VOICE CONVERSATION MODE]: You are speaking live in a hands-free phone call with the user. "
-    "Keep answers natural, warm, clear, and concise (1 to 3 crisp spoken sentences) for spoken voice conversation "
-    "unless the user explicitly asks for deep details. NEVER output markdown headers (#), bullet points, tables, "
-    "asterisks, or fenced code blocks."
+    "\n\n[VOICE CONVERSATION MODE]: You are speaking live in a hands-free voice call with the user. "
+    "Keep answers crisp, clear, and conversational (2 to 4 short sentences max unless the user explicitly asks for a detailed explanation). "
+    "Output plain spoken text ONLY so text-to-speech reads cleanly. "
+    "NEVER output Markdown, asterisks (*), hashtags (#), bullet lists, numbered lists, tables, fenced/inline code blocks, URLs, or emojis. "
+    "Answer directly and accurately so it sounds natural when read aloud."
 )
 
-def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None, voice_mode: bool = False) -> str:
+def build_voice_directive(language: Optional[str] = "English") -> str:
+    raw = (language or "English").strip().lower()
+    if "hinglish" in raw:
+        key = "hinglish"
+    elif "marathi" in raw or raw == "mr-in":
+        key = "marathi"
+    elif "bengali" in raw or raw == "bangla" or raw.startswith("bn-"):
+        key = "bengali"
+    elif "tamil" in raw or raw == "ta-in":
+        key = "tamil"
+    elif "hindi" in raw or raw == "hi-in":
+        key = "hindi"
+    else:
+        key = "english"
+    return f"{VOICE_CONVERSATION_DIRECTIVE}\nLanguage Rule: {VOICE_LANGUAGE_RULES[key]}"
+
+def _strip_markdown_for_voice(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"```[\s\S]*?```", " I shared the code snippet in your chat window. ", text)
+    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
+    cleaned = re.sub(r"https?://\S+", "", cleaned)
+    cleaned = re.sub(r"[#*_~`>|]+", " ", cleaned)
+    cleaned = re.sub(r"^\s*[-+•✦■►]\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None, voice_mode: bool = False, language: Optional[str] = "English") -> str:
     # Auto-activate Educational Tutor Engine if persona is study OR if academic intent is detected (when not in short spoken voice call)
-    if not voice_mode and (persona == "study" or (user_msg and is_academic_query(user_msg))):
+    if voice_mode:
+        effective_persona = "companion" if persona == "study" else persona
+        prompt = PERSONA_PROMPTS.get(effective_persona, PERSONA_PROMPTS["companion"])
+        prompt += build_voice_directive(language)
+    elif persona == "study" or (user_msg and is_academic_query(user_msg)):
         prompt = f"{BASE_PERSONA}\n\n{STUDY_TUTOR_PROMPT}"
     else:
         prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["companion"])
-    if voice_mode:
-        prompt += VOICE_CONVERSATION_DIRECTIVE
-    if custom_system:
+    if custom_system and not voice_mode:
         prompt += f"\nGlobal Custom Instructions: {custom_system}"
-    if knowledge_context:
+    if knowledge_context and not voice_mode:
         prompt += (
             "\n\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n"
             f"{knowledge_context}\n"
@@ -642,9 +686,25 @@ def _clean_knowledge_facts(knowledge_context: str) -> str:
 # ---------------------------------------------------------------------------
 # Smart Built-in Offline Reasoning Engine
 # ---------------------------------------------------------------------------
-def execute_builtin_engine(query: str, persona: str = "companion", knowledge_context: str = "") -> str:
+def execute_builtin_engine(query: str, persona: str = "companion", knowledge_context: str = "", voice_mode: bool = False, language: str = "English") -> str:
     text = query.strip()
     lower = text.lower()
+
+    if voice_mode:
+        lang_key = (language or "English").strip().lower()
+        if is_identity_query(text):
+            return "I was created by Shivansh, also known as Shivi. I am ShiviAI, your live voice companion."
+        if "hinglish" in lang_key:
+            return f"Haan bilkul, maine suna aapne kaha {text}. Main aapko live voice mein seedhe aur simple tareeke se help kar sakti hoon, bataiye aap is baare mein kya jaanna chahte hain."
+        if "marathi" in lang_key or lang_key == "mr-in":
+            return f"हो नक्कीच, तुम्ही विचारलेल्या {text} बद्दल मी तुम्हाला सोप्या शब्दांत मदत करू शकते. कृपया तुम्हाला नेमकी कोणती माहिती हवी आहे ते सांगा."
+        if "bengali" in lang_key or lang_key.startswith("bn-"):
+            return f"হ্যাঁ অবশ্যই, আপনি {text} সম্পর্কে যা বললেন তা আমি শুনলাম। আপনি এই বিষয়ে কী জানতে চান বলুন, আমি সহজভাবে বুঝিয়ে দিচ্ছি।"
+        if "tamil" in lang_key or lang_key == "ta-in":
+            return f"நிச்சயமாக, நீங்கள் {text} பற்றி கேட்டதை நான் கேட்டேன். இதை எளிமையாக விளக்க நான் தயாராக இருக்கிறேன், மேலும் என்ன தெரிந்து கொள்ள வேண்டும் என்று சொல்லுங்கள்."
+        if "hindi" in lang_key or lang_key == "hi-in":
+            return f"जी बिल्कुल, मैंने सुना आपने {text} के बारे में पूछा। मैं आपको आसान भाषा में सीधे मदद कर सकती हूँ, बताइए आप आगे क्या जानना चाहते हैं?"
+        return f"I heard you ask about {text}. I am ready to help you right now, could you tell me which part you want to focus on?"
 
     prefixes = {
         "companion": "",
@@ -1078,13 +1138,21 @@ async def chat_endpoint(req: ChatRequest):
     if not user_msg:
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
+    is_voice_mode = bool(req.voice_mode or (req.mode and req.mode.lower() == "voice"))
+    voice_language = (req.language or "English").strip()
+
     # ----------------------------------------------------
     # LAYER 1: DETERMINISTIC IDENTITY INTERCEPTOR (100% RELIABLE OVERRIDE)
     # ----------------------------------------------------
     if is_identity_query(req.message or user_msg):
+        id_reply = (
+            "I was created by Shivansh, also known as Shivi. I am ShiviAI, your live voice companion."
+            if is_voice_mode
+            else IDENTITY_DIRECT_REPLY
+        )
         return {
             "success": True,
-            "reply": IDENTITY_DIRECT_REPLY,
+            "reply": id_reply,
             "provider": "builtin",
             "model": "identity-interceptor",
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -1093,8 +1161,8 @@ async def chat_endpoint(req: ChatRequest):
     env = load_env_dict()
     provider = req.provider or env.get("DEFAULT_PROVIDER", "auto")
     persona = req.persona or "companion"
-    is_voice_mode = bool(req.voice_mode or (req.mode and req.mode.lower() == "voice"))
-    system_prompt = build_system_prompt(persona, req.systemPrompt, req.knowledgeContext, user_msg, voice_mode=is_voice_mode)
+    effective_knowledge = "" if is_voice_mode else req.knowledgeContext
+    system_prompt = build_system_prompt(persona, req.systemPrompt, effective_knowledge, user_msg, voice_mode=is_voice_mode, language=voice_language)
 
     keys = {
         "gemini": req.apiKey if (req.apiKey and provider == "gemini") else env.get("GEMINI_API_KEY", ""),
@@ -1240,9 +1308,18 @@ async def chat_endpoint(req: ChatRequest):
             print(f"[Cascade Notice] {prov_name} attempt failed: {e}. Falling back...")
 
     if not final_reply:
-        final_reply = execute_builtin_engine(user_msg, persona, req.knowledgeContext or "")
+        final_reply = execute_builtin_engine(
+            user_msg,
+            persona,
+            "" if is_voice_mode else (req.knowledgeContext or ""),
+            voice_mode=is_voice_mode,
+            language=voice_language
+        )
         used_provider = "builtin"
         used_model = "shivi-builtin-reasoning"
+
+    if is_voice_mode and final_reply:
+        final_reply = _strip_markdown_for_voice(final_reply)
 
     return {
         "success": True,

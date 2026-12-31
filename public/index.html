@@ -974,10 +974,17 @@
                             <i data-lucide="hand"></i>
                             <span>Interrupt</span>
                         </button>
-                        <button type="button" class="voice-call-ctrl-btn" id="voicePageLangBtn" title="Toggle English (IN) / Hindi">
+                        <div class="voice-page-lang-picker" title="Select Voice Language">
                             <i data-lucide="globe"></i>
-                            <span id="voicePageLangLabel">English (IN)</span>
-                        </button>
+                            <select id="voicePageLangSelect" class="voice-page-lang-select" aria-label="Voice Language">
+                                <option value="English" selected>English (IN)</option>
+                                <option value="Hinglish">Hinglish</option>
+                                <option value="Hindi">Hindi (हिन्दी)</option>
+                                <option value="Marathi">Marathi (मराठी)</option>
+                                <option value="Bengali">Bengali (বাংলা)</option>
+                                <option value="Tamil">Tamil (தமிழ்)</option>
+                            </select>
+                        </div>
                         <button type="button" class="voice-call-ctrl-btn voice-end-call-btn" id="voicePageEndBtn" title="End Call and Return to Chat">
                             <i data-lucide="phone-off"></i>
                             <span>End Call</span>
@@ -2088,18 +2095,18 @@
                     <i data-lucide="x"></i>
                 </button>
             </div>
-            <div class="modal-body" style="padding: 20px;">
-                <div class="form-group" style="margin-bottom: 16px;">
+            <div class="modal-body" style="padding: var(--space-4);">
+                <div class="form-group" style="margin-bottom: var(--space-3);">
                     <label class="form-label"
-                        style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Presentation
+                        style="font-weight: 500; font-size: var(--text-sm); line-height: 1.4; margin-bottom: var(--space-2); display: block;">Presentation
                         Topic / Pitch:</label>
                     <input type="text" id="pptTopicInput" class="custom-input"
                         placeholder="e.g. Future of Generative AI & Automation" style="width: 100%;" />
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-bottom: var(--space-3);">
                     <div class="form-group">
                         <label class="form-label"
-                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Slide
+                            style="font-weight: 500; font-size: var(--text-sm); line-height: 1.4; margin-bottom: var(--space-2); display: block;">Slide
                             Count:</label>
                         <select id="pptSlideCountSelect" class="custom-select" style="width: 100%;">
                             <option value="auto" selected>✨ Dynamic (Auto-analyzed by AI Depth)</option>
@@ -2114,7 +2121,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label"
-                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">Visual
+                            style="font-weight: 500; font-size: var(--text-sm); line-height: 1.4; margin-bottom: var(--space-2); display: block;">Visual
                             Theme:</label>
                         <select id="pptThemeSelect" class="custom-select" style="width: 100%;">
                             <option value="modern_blue" selected>Modern Blue & Slate</option>
@@ -2125,7 +2132,7 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer" style="padding: 14px 20px; display: flex; justify-content: flex-end; gap: 10px;">
+            <div class="modal-footer" style="padding: var(--space-3) var(--space-4); display: flex; justify-content: flex-end; gap: var(--space-2);">
                 <button type="button" class="btn btn-secondary" id="cancelPptModalBtn">Cancel</button>
                 <button type="button" class="btn btn-primary" id="startPptModalBtn"
                     style="background: linear-gradient(135deg, #ea580c, #f97316); border: none;">
@@ -2171,7 +2178,7 @@
                     <i data-lucide="x"></i>
                 </button>
             </div>
-            <div class="modal-body" style="padding: 20px;">
+            <div class="modal-body" style="padding: var(--space-4);">
                 <!-- Drive Mode Tabs -->
                 <div class="gdrive-tabs-nav">
                     <button type="button" class="gdrive-tab-btn active" id="gdriveTabLinkBtn">
@@ -2186,12 +2193,12 @@
 
                 <!-- Pane 1: Share Link Import -->
                 <div id="gdriveLinkPane" class="gdrive-pane active">
-                    <div class="form-group" style="margin-bottom: 14px;">
+                    <div class="form-group" style="margin-bottom: var(--space-3);">
                         <label class="form-label"
-                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">
+                            style="font-weight: 500; font-size: var(--text-sm); line-height: 1.4; margin-bottom: var(--space-2); display: block;">
                             Google Drive / Docs / Slides URL:
                         </label>
-                        <div style="display: flex; gap: 8px;">
+                        <div style="display: flex; gap: var(--space-2);">
                             <input type="url" id="gdriveLinkInput" class="custom-input"
                                 placeholder="https://drive.google.com/file/d/... or docs.google.com/presentation/d/..."
                                 style="flex: 1;" />
@@ -2200,14 +2207,14 @@
                                 <i data-lucide="clipboard"></i> Paste
                             </button>
                         </div>
-                        <span style="font-size: 0.74rem; color: var(--text-muted); margin-top: 5px; display: block;">
+                        <span style="font-size: var(--text-sm); font-weight: 500; line-height: 1.4; color: var(--text-muted); margin-top: var(--space-2); display: block;">
                             Supports Google Docs, Slides, Sheets, PDFs, and shared Google Drive files.
                         </span>
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 14px;">
+                    <div class="form-group" style="margin-bottom: var(--space-3);">
                         <label class="form-label"
-                            style="font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; display: block;">
+                            style="font-weight: 500; font-size: var(--text-sm); line-height: 1.4; margin-bottom: var(--space-2); display: block;">
                             File Name / Label (Optional):
                         </label>
                         <input type="text" id="gdriveFileNameInput" class="custom-input"
@@ -2225,7 +2232,7 @@
                         </div>
                     </div>
 
-                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+                    <div style="display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3);">
                         <button type="button" class="btn btn-secondary" id="cancelGoogleDriveBtn">Cancel</button>
                         <button type="button" class="btn btn-primary" id="confirmGoogleDriveBtn">
                             <i data-lucide="plus"></i> Attach from Drive
@@ -2235,12 +2242,12 @@
 
                 <!-- Pane 2: Cloud Picker API -->
                 <div id="gdrivePickerPane" class="gdrive-pane">
-                    <div style="text-align: center; padding: 18px 10px;">
-                        <div style="font-size: 2.5rem; margin-bottom: 8px;">☁️</div>
-                        <h4 style="font-weight: 600; margin-bottom: 6px; color: var(--text-primary);">Google Drive
+                    <div style="text-align: center; padding: var(--space-3) var(--space-2);">
+                        <div style="font-size: var(--text-xl); line-height: 1.2; margin-bottom: var(--space-2);">☁️</div>
+                        <h4 style="font-weight: 600; font-size: var(--text-lg); line-height: 1.4; margin-bottom: var(--space-2); color: var(--text-primary);">Google Drive
                             Picker API</h4>
                         <p
-                            style="font-size: 0.82rem; color: var(--text-muted); max-width: 380px; margin: 0 auto 16px; line-height: 1.4;">
+                            style="font-size: var(--text-sm); font-weight: 500; color: var(--text-muted); max-width: 384px; margin: 0 auto var(--space-3); line-height: 1.4;">
                             Launch the official Google Drive Picker dialog to select files directly from your cloud
                             storage.
                         </p>
@@ -2249,11 +2256,11 @@
                         </button>
                     </div>
 
-                    <div style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
-                        <details style="font-size: 0.78rem; color: var(--text-muted);">
+                    <div style="margin-top: var(--space-3); border-top: var(--glass-border); padding-top: var(--space-2);">
+                        <details style="font-size: var(--text-sm); font-weight: 500; line-height: 1.4; color: var(--text-muted);">
                             <summary style="cursor: pointer; font-weight: 600; color: #38bdf8;">⚙️ Configure Google
                                 Cloud Credentials (Optional)</summary>
-                            <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+                            <div style="margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2);">
                                 <input type="text" id="gdriveApiKeyInput" class="custom-input"
                                     placeholder="Google API Developer Key" />
                                 <input type="text" id="gdriveClientIdInput" class="custom-input"
@@ -2741,9 +2748,12 @@
                     <div class="voice-lang-picker">
                         <i data-lucide="languages" class="voice-control-icon"></i>
                         <select id="voiceLanguageSelect" class="voice-lang-select" aria-label="Speech Language">
-                            <option value="en-US">English (US)</option>
-                            <option value="en-IN" selected>English (India)</option>
-                            <option value="hi-IN">हिन्दी (Hindi)</option>
+                            <option value="English" selected>English (India)</option>
+                            <option value="Hinglish">Hinglish</option>
+                            <option value="Hindi">Hindi (हिन्दी)</option>
+                            <option value="Marathi">Marathi (मराठी)</option>
+                            <option value="Bengali">Bengali (বাংলা)</option>
+                            <option value="Tamil">Tamil (தமிழ்)</option>
                         </select>
                     </div>
 
