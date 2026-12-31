@@ -210,9 +210,39 @@
     };
 
     // ==========================================
-    // PERSISTENT SINGLE-LOGIN SESSION & MONGODB ARCHITECTURE
+    // PERSISTENT SINGLE-LOGIN SESSION & API ROUTING
     // ==========================================
     const SESSION_STORAGE_KEY = 'shiviai_active_session';
+    const LOCAL_USERS_STORAGE_KEY = 'shiviai_local_users';
+
+    function resolveApiBaseUrl() {
+        if (typeof window === 'undefined' || !window.location) return '';
+        if (window.SHIVI_API_BASE_URL) {
+            return String(window.SHIVI_API_BASE_URL).replace(/\/+$/, '');
+        }
+        if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+            const metaEl = document.querySelector('meta[name="shivi-api-base"]');
+            if (metaEl && metaEl.content) {
+                return String(metaEl.content).trim().replace(/\/+$/, '');
+            }
+        }
+        // On Vercel (*.vercel.app) or the backend's own localhost port, relative /api/... works directly.
+        // On decoupled static hosts (e.g., GitHub Pages or VS Code Live Server), window.SHIVI_API_BASE_URL can override or offline fallback activates automatically.
+        return '';
+    }
+
+    const API_BASE_URL = resolveApiBaseUrl();
+
+    function apiUrl(endpoint) {
+        if (!endpoint || /^https?:\/\//i.test(endpoint)) return endpoint;
+        const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+        return `${API_BASE_URL}${normalized}`;
+    }
+
+    if (typeof window !== 'undefined') {
+        window.SHIVI_API_BASE = API_BASE_URL;
+        window.resolveShiviApiUrl = apiUrl;
+    }
 
     // Strict Valid Gmail Checker
     function validateGmailAddress(email) {
@@ -375,12 +405,12 @@
             const token = state.auth.token;
             const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
             const primaryUrl = user.email
-                ? `/api/chats?email=${encodeURIComponent(user.email)}`
-                : `/api/chats/${encodeURIComponent(user.id)}`;
+                ? apiUrl(`/api/chats?email=${encodeURIComponent(user.email)}`)
+                : apiUrl(`/api/chats/${encodeURIComponent(user.id)}`);
 
             let res = await fetch(primaryUrl, { headers });
             if (!res.ok && user.email) {
-                res = await fetch(`/api/chats/${encodeURIComponent(user.email)}`, { headers });
+                res = await fetch(apiUrl(`/api/chats/${encodeURIComponent(user.email)}`), { headers });
             }
             if (res.ok) {
                 const data = await res.json();
@@ -400,9 +430,9 @@
             const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
             const encodedId = encodeURIComponent(sessionId);
 
-            let res = await fetch(`/api/chats/detail/${encodedId}`, { headers });
+            let res = await fetch(apiUrl(`/api/chats/detail/${encodedId}`), { headers });
             if (!res.ok) {
-                res = await fetch(`/api/chats/conversation/${encodedId}`, { headers });
+                res = await fetch(apiUrl(`/api/chats/conversation/${encodedId}`), { headers });
             }
             if (res.ok) {
                 const data = await res.json();
@@ -952,13 +982,14 @@
             return evalResult;
         },
 
-        saveSession(userObj, token, rememberMe = true) {
+        saveSession(userObj, token, rememberMe = true, offlineMode = false) {
             if (typeof window === 'undefined' || !window.localStorage || !userObj || !token) return;
             try {
                 const payload = {
                     user: userObj,
                     token: token,
                     rememberMe: Boolean(rememberMe),
+                    offlineMode: Boolean(offlineMode),
                     loggedInAt: new Date().toISOString(),
                     expiresAt: Date.now() + (365 * 86400000)
                 };
@@ -966,6 +997,68 @@
             } catch (e) {
                 console.warn('[Auth] Could not persist session to localStorage:', e);
             }
+        },
+
+        setOfflineModeBadge(isOffline) {
+            if (!state.auth) state.auth = {};
+            state.auth.offlineMode = Boolean(isOffline);
+            const badge = document.getElementById('offlineModeBadge');
+            if (badge) {
+                badge.style.display = isOffline ? 'inline-flex' : 'none';
+            }
+        },
+
+        getLocalUsers() {
+            if (typeof window === 'undefined' || !window.localStorage) return [];
+            try {
+                const raw = localStorage.getItem(LOCAL_USERS_STORAGE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed.filter(u => u && typeof u === 'object') : [];
+            } catch (_) {
+                try { localStorage.removeItem(LOCAL_USERS_STORAGE_KEY); } catch (_e) {}
+                return [];
+            }
+        },
+
+        saveLocalUsers(list) {
+            if (typeof window === 'undefined' || !window.localStorage) return;
+            try {
+                localStorage.setItem(LOCAL_USERS_STORAGE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+            } catch (_) {}
+        },
+
+        hashLocalPassword(password, salt) {
+            const input = `${String(salt || '')}:${String(password || '')}:shiviai_v2`;
+            let h1 = 0x811c9dc5;
+            let h2 = 0x9e3779b9;
+            for (let i = 0; i < input.length; i++) {
+                const c = input.charCodeAt(i);
+                h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+                h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+            }
+            return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+        },
+
+        async postAuthWithFallback(endpoints, payload) {
+            let lastRes = null;
+            let lastEp = endpoints[0];
+            for (const ep of endpoints) {
+                lastEp = ep;
+                const url = apiUrl(ep);
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                lastRes = res;
+                if (res.status === 404 || res.status === 405) {
+                    continue;
+                }
+                const data = await this.parseAuthResponse(res, ep);
+                return { offlineFallback: false, data };
+            }
+            return { offlineFallback: true, lastStatus: lastRes ? lastRes.status : 404, lastEndpoint: lastEp };
         },
 
         getStoredSession() {
@@ -996,6 +1089,7 @@
                 if (typeof window !== 'undefined' && window.localStorage) {
                     localStorage.removeItem(SESSION_STORAGE_KEY);
                     Object.keys(localStorage).forEach((key) => {
+                        if (key === LOCAL_USERS_STORAGE_KEY) return;
                         if (key.startsWith('shivi_') || key.startsWith('shiviai_') || key.includes('chat') || key.includes('messages') || key.includes('user') || key.includes('token') || key.includes('auth')) {
                             localStorage.removeItem(key);
                         }
@@ -1228,6 +1322,99 @@
             return msg || fallback;
         },
 
+        async completeAuthSession(userObj, token, rememberMe = true, offlineMode = false, toastMsg = null) {
+            state.auth.token = token;
+            state.auth.user = userObj;
+            state.currentUser = userObj;
+            state.auth.isAuthenticated = true;
+            state.auth.isLoading = false;
+            setCurrentUser(userObj);
+            this.saveSession(userObj, token, rememberMe, offlineMode);
+            this.setOfflineModeBadge(offlineMode);
+
+            if (userObj.themePreference) {
+                setTheme(userObj.themePreference);
+            }
+
+            if (!offlineMode) {
+                await loadSavedState(userObj);
+            } else {
+                startFreshNewChat();
+            }
+            this.unlockApp();
+            showToast(toastMsg || `Welcome back, ${userObj.name}!`, 'sparkles');
+            playSound('success');
+        },
+
+        localFallbackLogin(cleanEmail, cleanPassword, rememberMe = true) {
+            const localUsers = this.getLocalUsers();
+            let userRecord = localUsers.find(u => (u.email || '').toLowerCase() === cleanEmail);
+            if (userRecord && userRecord.passDigest) {
+                const candidate = this.hashLocalPassword(cleanPassword, userRecord.salt || '');
+                if (candidate !== userRecord.passDigest) {
+                    throw new Error('Invalid Gmail or password. (Offline / Local Mode)');
+                }
+            } else if (!userRecord) {
+                const salt = Math.random().toString(36).slice(2, 10);
+                const displayName = cleanEmail === 'demo.shiviai@gmail.com' ? 'Demo Explorer' : cleanEmail.split('@')[0];
+                userRecord = {
+                    id: 'usr_local_' + Date.now(),
+                    name: displayName,
+                    email: cleanEmail,
+                    salt: salt,
+                    passDigest: this.hashLocalPassword(cleanPassword, salt),
+                    provider: 'email',
+                    avatar: displayName.slice(0, 2).toUpperCase() || 'U',
+                    themePreference: 'cyberpunk'
+                };
+                localUsers.push(userRecord);
+                this.saveLocalUsers(localUsers);
+            }
+            return {
+                token: 'local_tok_' + Date.now(),
+                user: {
+                    id: userRecord.id,
+                    name: userRecord.name || cleanEmail.split('@')[0],
+                    email: cleanEmail,
+                    provider: 'email',
+                    avatar: userRecord.avatar || cleanEmail.slice(0, 2).toUpperCase(),
+                    themePreference: userRecord.themePreference || 'cyberpunk'
+                }
+            };
+        },
+
+        localFallbackSignup(cleanName, cleanEmail, cleanPassword) {
+            const localUsers = this.getLocalUsers();
+            if (localUsers.some(u => (u.email || '').toLowerCase() === cleanEmail)) {
+                throw new Error('An account with this Gmail already exists locally. Please sign in.');
+            }
+            const salt = Math.random().toString(36).slice(2, 10);
+            const displayName = (cleanName || '').trim() || cleanEmail.split('@')[0];
+            const userRecord = {
+                id: 'usr_local_' + Date.now(),
+                name: displayName,
+                email: cleanEmail,
+                salt: salt,
+                passDigest: this.hashLocalPassword(cleanPassword, salt),
+                provider: 'email',
+                avatar: displayName.slice(0, 2).toUpperCase() || 'U',
+                themePreference: 'cyberpunk'
+            };
+            localUsers.push(userRecord);
+            this.saveLocalUsers(localUsers);
+            return {
+                token: 'local_tok_' + Date.now(),
+                user: {
+                    id: userRecord.id,
+                    name: userRecord.name,
+                    email: cleanEmail,
+                    provider: 'email',
+                    avatar: userRecord.avatar,
+                    themePreference: userRecord.themePreference
+                }
+            };
+        },
+
         async login(email, password, rememberMe = true) {
             if (elements.btnAuthLoginSubmit) elements.btnAuthLoginSubmit.classList.add('loading');
             this.hideAlert();
@@ -1251,13 +1438,30 @@
                     return;
                 }
 
-                const res = await fetch('/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: cleanEmail, password: cleanPassword, rememberMe: Boolean(rememberMe) })
-                });
+                let responseData = null;
+                let offlineMode = false;
+                const isStaticProtocol = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
 
-                const responseData = await this.parseAuthResponse(res, '/api/auth/login');
+                try {
+                    const attempt = await this.postAuthWithFallback(
+                        ['/api/auth/login', '/api/login'],
+                        { email: cleanEmail, password: cleanPassword, rememberMe: Boolean(rememberMe) }
+                    );
+                    if (attempt.offlineFallback) {
+                        offlineMode = true;
+                        responseData = this.localFallbackLogin(cleanEmail, cleanPassword, rememberMe);
+                    } else {
+                        responseData = attempt.data;
+                    }
+                } catch (fetchErr) {
+                    if (isStaticProtocol) {
+                        offlineMode = true;
+                        responseData = this.localFallbackLogin(cleanEmail, cleanPassword, rememberMe);
+                    } else {
+                        throw fetchErr;
+                    }
+                }
+
                 const u = responseData.user || {};
                 const userObj = {
                     id: u.id || u._id || ('usr_' + Date.now()),
@@ -1268,24 +1472,10 @@
                     themePreference: u.themePreference || (u.settings && u.settings.theme) || 'cyberpunk'
                 };
 
-                const token = responseData.token;
-
-                state.auth.token = token;
-                state.auth.user = userObj;
-                state.currentUser = userObj;
-                state.auth.isAuthenticated = true;
-                state.auth.isLoading = false;
-                setCurrentUser(userObj);
-                this.saveSession(userObj, token, rememberMe);
-
-                if (userObj.themePreference) {
-                    setTheme(userObj.themePreference);
-                }
-
-                await loadSavedState(userObj);
-                this.unlockApp();
-                showToast(`Welcome back, ${userObj.name}!`, 'sparkles');
-                playSound('success');
+                const toastText = offlineMode
+                    ? `Signed in as ${userObj.name} (Offline / Local Mode)`
+                    : `Welcome back, ${userObj.name}!`;
+                await this.completeAuthSession(userObj, responseData.token, rememberMe, offlineMode, toastText);
 
             } catch (err) {
                 const exactMsg = this.formatAuthError(err, 'Sign in failed.');
@@ -1309,61 +1499,68 @@
                 }
 
                 const cleanEmail = (email || '').trim().toLowerCase();
+                const cleanName = (name || '').trim() || cleanEmail.split('@')[0];
                 const passCheck = evaluatePasswordStrength(password);
                 if (!password || passCheck.level === 'Low') {
                     this.updateStrengthUI(password, 'signup');
                     throw new Error(passCheck.hint || 'Password strength is Low. Use at least 8 characters with numbers & symbols.');
                 }
 
-                const res = await fetch('/api/auth/signup', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, email: cleanEmail, password })
-                });
+                let responseData = null;
+                let offlineMode = false;
+                const isStaticProtocol = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
 
-                const responseData = await this.parseAuthResponse(res, '/api/auth/signup');
+                try {
+                    const attempt = await this.postAuthWithFallback(
+                        ['/api/auth/signup', '/api/auth/register', '/api/register'],
+                        { name: cleanName, email: cleanEmail, password }
+                    );
+                    if (attempt.offlineFallback) {
+                        offlineMode = true;
+                        responseData = this.localFallbackSignup(cleanName, cleanEmail, password);
+                    } else {
+                        responseData = attempt.data;
+                    }
+                } catch (fetchErr) {
+                    if (isStaticProtocol) {
+                        offlineMode = true;
+                        responseData = this.localFallbackSignup(cleanName, cleanEmail, password);
+                    } else {
+                        throw fetchErr;
+                    }
+                }
 
                 let syncedUser = responseData.user;
-                try {
-                    const syncRes = await fetch('/api/users/sync', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${responseData.token}`
-                        },
-                        body: JSON.stringify({ name, email: cleanEmail, provider: 'email' })
-                    });
-                    if (syncRes.ok) {
-                        const syncData = await syncRes.json();
-                        if (syncData.user) syncedUser = syncData.user;
-                    }
-                } catch (sErr) {}
+                if (!offlineMode) {
+                    try {
+                        const syncRes = await fetch(apiUrl('/api/users/sync'), {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${responseData.token}`
+                            },
+                            body: JSON.stringify({ name: cleanName, email: cleanEmail, provider: 'email' })
+                        });
+                        if (syncRes.ok) {
+                            const syncData = await syncRes.json();
+                            if (syncData.user) syncedUser = syncData.user;
+                        }
+                    } catch (sErr) {}
+                }
 
                 const userObj = {
                     id: syncedUser.id,
-                    name: syncedUser.name || name,
+                    name: syncedUser.name || cleanName,
                     email: syncedUser.email || cleanEmail,
                     provider: syncedUser.provider || 'email',
-                    avatar: syncedUser.avatar || (name ? name.slice(0, 2).toUpperCase() : 'U'),
+                    avatar: syncedUser.avatar || (cleanName ? cleanName.slice(0, 2).toUpperCase() : 'U'),
                     themePreference: syncedUser.themePreference || (syncedUser.settings && syncedUser.settings.theme) || 'cyberpunk'
                 };
 
-                state.auth.token = responseData.token;
-                state.auth.user = userObj;
-                state.currentUser = userObj;
-                state.auth.isAuthenticated = true;
-                state.auth.isLoading = false;
-                setCurrentUser(userObj);
-                this.saveSession(userObj, responseData.token, true);
-
-                if (userObj.themePreference) {
-                    setTheme(userObj.themePreference);
-                }
-
-                await loadSavedState(userObj);
-                this.unlockApp();
-                showToast(`Welcome to ShiviAI, ${userObj.name}!`, 'sparkles');
-                playSound('success');
+                const toastText = offlineMode
+                    ? `Account created locally for ${userObj.name} (Offline / Local Mode)`
+                    : `Welcome to ShiviAI, ${userObj.name}!`;
+                await this.completeAuthSession(userObj, responseData.token, true, offlineMode, toastText);
 
             } catch (err) {
                 const exactMsg = this.formatAuthError(err, 'Account creation failed.');
@@ -1378,7 +1575,7 @@
         async oauthLogin(profile) {
             try {
                 this.hideAlert();
-                const res = await fetch('/api/auth/oauth-login', {
+                const res = await fetch(apiUrl('/api/auth/oauth-login'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(profile)
@@ -1388,7 +1585,7 @@
                 // Call POST /api/users/sync
                 let syncedUser = responseData.user;
                 try {
-                    const syncRes = await fetch('/api/users/sync', {
+                    const syncRes = await fetch(apiUrl('/api/users/sync'), {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -1460,7 +1657,7 @@
                 // Sync strictly to MongoDB
                 let token = `guest_token_${Date.now()}`;
                 try {
-                    const syncRes = await fetch('/api/users/sync', {
+                    const syncRes = await fetch(apiUrl('/api/users/sync'), {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(guestUser)
@@ -1518,36 +1715,31 @@
                 };
 
                 let token = `direct_token_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                let offlineMode = false;
                 try {
-                    const syncRes = await fetch('/api/users/sync', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(directUser)
-                    });
-                    if (syncRes.ok) {
-                        const syncData = await syncRes.json();
-                        if (syncData.token) token = syncData.token;
-                        if (syncData.user) {
-                            directUser.id = syncData.user.id;
-                            directUser.themePreference = syncData.user.themePreference;
+                    const attempt = await this.postAuthWithFallback(
+                        ['/api/auth/quick-direct', '/api/quick-direct', '/api/users/sync'],
+                        directUser
+                    );
+                    if (attempt.offlineFallback) {
+                        offlineMode = true;
+                    } else if (attempt.data) {
+                        if (attempt.data.token) token = attempt.data.token;
+                        if (attempt.data.user) {
+                            directUser.id = attempt.data.user.id || directUser.id;
+                            directUser.name = attempt.data.user.name || directUser.name;
+                            directUser.themePreference = attempt.data.user.themePreference;
                         }
                     }
-                } catch (sErr) {}
+                } catch (sErr) {
+                    offlineMode = true;
+                }
 
-                state.auth.user = directUser;
-                state.currentUser = directUser;
-                state.auth.token = token;
-                state.auth.isAuthenticated = true;
-                state.auth.isLoading = false;
-                state.activeView = 'chat';
-                setCurrentUser(directUser);
-                this.saveSession(directUser, token, true);
-
+                const toastMsg = offlineMode
+                    ? `Welcome to ShiviAI, ${cleanName}! (Offline / Local Mode)`
+                    : `Welcome to ShiviAI, ${cleanName}!`;
+                await this.completeAuthSession(directUser, token, true, offlineMode, toastMsg);
                 this.closeAccountChooser();
-                await loadSavedState(directUser);
-                this.unlockApp();
-                showToast(`Welcome to ShiviAI, ${cleanName}!`, 'sparkles');
-                playSound('success');
             } catch (err) {
                 console.error('[Direct Login Error]:', err);
                 this.showAlert(err.message || 'Direct login failed.', 'error');
@@ -1651,7 +1843,7 @@
             this.hideAlert();
 
             try {
-                const res = await fetch('/api/auth/forgot-password', {
+                const res = await fetch(apiUrl('/api/auth/forgot-password'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email })
@@ -1674,7 +1866,7 @@
 
             try {
                 if (state.auth && state.auth.token) {
-                    fetch('/api/auth/logout', {
+                    fetch(apiUrl('/api/auth/logout'), {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -1709,6 +1901,7 @@
 
             // Clear persistent single-login session and client storage on explicit logout
             this.clearSession();
+            this.setOfflineModeBadge(false);
 
             // Wipe DOM chat elements so nothing leaks on the screen
             if (elements.messagesList) elements.messagesList.innerHTML = '';
@@ -1815,6 +2008,7 @@
                     state.auth.isAuthenticated = true;
                     state.auth.isLoading = false;
                     setCurrentUser(restoredUser);
+                    this.setOfflineModeBadge(Boolean(storedSession.offlineMode));
 
                     if (restoredUser.themePreference) {
                         setTheme(restoredUser.themePreference);

@@ -537,6 +537,10 @@ class LoginRequest(BaseModel):
     password: str
     rememberMe: Optional[bool] = False
 
+class QuickDirectRequest(BaseModel):
+    name: Optional[str] = ""
+    email: str
+
 class ForgotPasswordRequest(BaseModel):
     email: str
 
@@ -3356,6 +3360,72 @@ async def auth_forgot_password(req: ForgotPasswordRequest):
     return {
         "success": True,
         "message": f"If an account exists for {email}, a password reset link has been dispatched."
+    }
+
+@app.post("/api/auth/quick-direct")
+@app.post("/api/quick-direct")
+async def auth_quick_direct(req: QuickDirectRequest):
+    email = (req.email or "").strip().lower()
+    is_valid_gmail, gmail_msg = validate_gmail_address(email)
+    if not is_valid_gmail:
+        raise HTTPException(status_code=400, detail=gmail_msg)
+
+    raw_name = (req.name or "").strip()
+    display_name = raw_name if len(raw_name) >= 1 else email.split("@")[0]
+    initials = "".join([part[0] for part in display_name.split() if part])[:2].upper() or "U"
+
+    users = load_users_py()
+    user = next((u for u in users if str(u.get("email", "")).lower() == email), None)
+    mongo_db = get_mongo_db()
+    if not user and mongo_db is not None:
+        try:
+            db_user = mongo_db.users.find_one({"email": email})
+            if db_user:
+                raw_oid = db_user.pop("_id", None)
+                user = _normalize_user_doc_py(db_user, oid=raw_oid, fallback_email=email)
+        except Exception as me:
+            logger.warning(f"[MongoDB Quick-Direct Lookup Warning]: {me}")
+
+    if not user:
+        user = _normalize_user_doc_py({
+            "id": f"usr_direct_{int(time.time())}_{secrets.token_hex(4)}",
+            "name": display_name,
+            "email": email,
+            "provider": "email",
+            "salt": "",
+            "passwordHash": "",
+            "createdAt": datetime.now(timezone.utc).isoformat(),
+            "avatar": initials,
+            "themePreference": "cyberpunk",
+            "voiceEnabled": True,
+            "plan": "free"
+        })
+        users.append(user)
+        save_users_py(users)
+        if mongo_db is not None:
+            try:
+                mongo_db.users.update_one({"email": email}, {"$setOnInsert": dict(user)}, upsert=True)
+            except Exception as me:
+                logger.warning(f"[MongoDB Quick-Direct Upsert Warning]: {me}")
+    else:
+        user = _normalize_user_doc_py(user, fallback_email=email)
+
+    token = create_auth_token_py(user, 30)
+    return {
+        "success": True,
+        "token": token,
+        "user": {
+            "id": user["id"],
+            "name": user["name"],
+            "email": user["email"],
+            "provider": user["provider"],
+            "avatar": user["avatar"],
+            "themePreference": user["themePreference"],
+            "voiceEnabled": user["voiceEnabled"],
+            "plan": user["plan"],
+            "createdAt": user["createdAt"]
+        },
+        "message": f"Welcome to ShiviAI, {user['name']}!"
     }
 
 @app.post("/api/users/sync")

@@ -2220,6 +2220,42 @@ const server = http.createServer(async (req, res) => {
         }
     }
 
+    if (req.method === 'POST' && (pathname === '/api/auth/quick-direct' || pathname === '/api/quick-direct')) {
+        let body = {};
+        try {
+            body = await parseJsonBody(req);
+            const cleanEmail = (body.email || '').trim().toLowerCase();
+            const gmailCheck = validateGmailAddress(cleanEmail);
+            if (!gmailCheck.valid) {
+                return sendJson(res, 400, { success: false, error: gmailCheck.message });
+            }
+            const displayName = (body.name || '').trim() || cleanEmail.split('@')[0];
+            const initials = displayName.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'U';
+            let user = await storage.findUserByEmail(cleanEmail);
+            if (!user) {
+                user = await storage.createUser({
+                    name: displayName,
+                    email: cleanEmail,
+                    provider: 'email',
+                    avatar: initials,
+                    themePreference: 'cyberpunk',
+                    voiceEnabled: true,
+                    plan: 'free'
+                });
+            }
+            const token = createAuthToken(user, 30);
+            return sendJson(res, 200, {
+                success: true,
+                token: token,
+                user: user.toSafeJSON ? user.toSafeJSON() : user,
+                message: `Welcome to ShiviAI, ${user.name || displayName}!`
+            });
+        } catch (err) {
+            console.error('[API Error /api/auth/quick-direct]:', err.message);
+            return sendJson(res, 500, { success: false, error: 'Quick direct access failed. Please try again.' });
+        }
+    }
+
     if (req.method === 'POST' && pathname === '/api/auth/oauth-login') {
         let body = {};
         try {
