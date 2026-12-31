@@ -6,7 +6,6 @@
  * - Multi-Provider AI Engine (Gemini, OpenAI, Groq, Built-in)
  * - Secure API Key Storage & Live Connection Testing
  * - Data Persistence, File Export (JSON/MD) & File Importer
- * - Integrated Speech-to-Text (STT) & Text-to-Speech (TTS) with Auto-Stop
  * - Web Audio API Synthetic SFX
  * - Full Markdown & Code Block Highlighter with Copy Snippet
  * - Dynamic Theme & UI Customization
@@ -72,15 +71,8 @@
             id: 'kb_1',
             title: 'About Shivi AI Assistant',
             category: 'General',
-            content: 'Shivi AI is a next-generation conversational assistant featuring intelligent multi-persona engines, live API connectors (Gemini, OpenAI, Groq), voice recognition, audio speech synthesis, and secure cloud storage.',
+            content: 'Shivi AI is a next-generation conversational assistant featuring intelligent multi-persona engines, Study & Exam Tutor, AI image generation, presentation slides, live API connectors (Gemini, OpenAI, Groq), and secure cloud storage.',
             tags: ['shivi', 'assistant', 'ai', 'overview']
-        },
-        {
-            id: 'kb_2',
-            title: 'Voice & Microphone Behavior',
-            category: 'Features',
-            content: 'When the microphone is stopped or toggled, voice audio playback (TTS) stops immediately. Speech recognition captures spoken input and transfers it into the chat prompt seamlessly.',
-            tags: ['voice', 'mic', 'speech', 'audio', 'stt', 'tts']
         },
         {
             id: 'kb_3',
@@ -161,8 +153,6 @@
         },
         currentFont: 'poppins',       // poppins | outfit | inter | space | jakarta
         sfxEnabled: true,
-        voiceEnabled: true,
-        speechRate: 1.0,
         sfxVolume: 0.5,
         brainProvider: 'builtin',    // builtin | gemini | groq | openai | openrouter
         imageProvider: 'pollinations', // pollinations | openai | stability
@@ -191,10 +181,8 @@
         systemInstructions: `You are ShiviAI, an intelligent companion and creative presentation engine. Be deeply empathetic, warm, encouraging, and helpful. Answer user questions directly and insightfully.`,
         knowledgeBase: JSON.parse(JSON.stringify(DEFAULT_KNOWLEDGE_BASE)),
         isGenerating: false,
-        isRecording: false,
-        isSpeaking: false,
         currentAttachments: [],
-        activeWorkspaceView: 'chat', // 'chat' | 'presentation' | 'image'
+        activeWorkspaceView: 'chat', // 'chat' | 'study' | 'presentation' | 'image'
         activeView: 'auth',          // 'auth' | 'chat'
         currentUser: null,
         recentChats: [],
@@ -497,11 +485,8 @@
         // Header
         openBrainBtnHeader: document.getElementById('openBrainBtnHeader'),
         brainCountBadge: document.getElementById('brainCountBadge'),
-        stopSpeakingBtn: document.getElementById('stopSpeakingBtn'),
         themeMenuBtn: document.getElementById('themeMenuBtn'),
         themeDropdownMenu: document.getElementById('themeDropdownMenu'),
-        voiceToggleBtn: document.getElementById('voiceToggleBtn'),
-        voiceIcon: document.getElementById('voiceIcon'),
         sfxToggleBtn: document.getElementById('sfxToggleBtn'),
         sfxIcon: document.getElementById('sfxIcon'),
         clearCurrentChatBtn: document.getElementById('clearCurrentChatBtn'),
@@ -511,8 +496,6 @@
         welcomeHero: document.getElementById('welcomeHero'),
         messagesList: document.getElementById('messagesList'),
         typingIndicator: document.getElementById('typingIndicator'),
-        floatingSpeakingIndicator: document.getElementById('floatingSpeakingIndicator'),
-        floatingMuteBtn: document.getElementById('floatingMuteBtn'),
         suggestionsBar: document.getElementById('suggestionsBar'),
         actionPillPpt: document.getElementById('actionPillPpt'),
         actionPillImage: document.getElementById('actionPillImage'),
@@ -522,42 +505,10 @@
         attachmentPreviewBar: document.getElementById('attachmentPreviewBar'),
         userInput: document.getElementById('userInput'),
         sendBtn: document.getElementById('sendBtn'),
-        micBtn: document.getElementById('micBtn'),
-        startLiveVoiceBtn: document.getElementById('startLiveVoiceBtn'),
-        headerLiveVoiceBtn: document.getElementById('headerLiveVoiceBtn'),
-        popoverLiveVoiceBtn: document.getElementById('popoverLiveVoiceBtn'),
-        menuActionLiveVoice: document.getElementById('menuActionLiveVoice'),
         attachBtn: document.getElementById('attachBtn'),
         openImageGenModalBtn: document.getElementById('openImageGenModalBtn'),
         fileAttachmentInput: document.getElementById('fileAttachmentInput'),
         charCount: document.getElementById('charCount'),
-
-        // Live Voice Overlay Elements
-        voiceOverlay: document.getElementById('voiceOverlay'),
-        voiceStatusPill: document.getElementById('voiceStatusPill'),
-        voiceStatusText: document.getElementById('voiceStatusText'),
-        voiceLanguageSelect: document.getElementById('voiceLanguageSelect'),
-        voiceSpeakerSelect: document.getElementById('voiceSpeakerSelect'),
-        voiceCloseBtn: document.getElementById('voiceCloseBtn'),
-        voiceStageHint: document.getElementById('voiceStageHint'),
-        voiceOrbWrapper: document.getElementById('voiceOrbWrapper'),
-        voiceOrbContainer: document.getElementById('voiceOrbContainer'),
-        orbCenterIcon: document.getElementById('orbCenterIcon'),
-        voiceWaveformContainer: document.getElementById('voiceWaveformContainer'),
-        voiceTranscriptCard: document.getElementById('voiceTranscriptCard'),
-        voiceSpeakerBadge: document.getElementById('voiceSpeakerBadge'),
-        speakerIcon: document.getElementById('speakerIcon'),
-        speakerName: document.getElementById('speakerName'),
-        voiceTranscriptText: document.getElementById('voiceTranscriptText'),
-        voiceMuteMicBtn: document.getElementById('voiceMuteMicBtn'),
-        voiceDoneSpeakingBtn: document.getElementById('voiceDoneSpeakingBtn'),
-        voiceMuteIcon: document.getElementById('voiceMuteIcon'),
-        voiceMuteLabel: document.getElementById('voiceMuteLabel'),
-        voiceInterruptBtn: document.getElementById('voiceInterruptBtn'),
-        voicePauseResumeBtn: document.getElementById('voicePauseResumeBtn'),
-        voicePauseResumeIcon: document.getElementById('voicePauseResumeIcon'),
-        voicePauseResumeLabel: document.getElementById('voicePauseResumeLabel'),
-        voiceEndSessionBtn: document.getElementById('voiceEndSessionBtn'),
 
         // Toast Container
         toastContainer: document.getElementById('toastContainer'),
@@ -637,8 +588,6 @@
         settingsModal: document.getElementById('settingsModal'),
         closeSettingsBtn: document.getElementById('closeSettingsBtn'),
         fontSelect: document.getElementById('fontSelect'),
-        speechRateSlider: document.getElementById('speechRateSlider'),
-        speechRateVal: document.getElementById('speechRateVal'),
         sfxVolumeSlider: document.getElementById('sfxVolumeSlider'),
         openBrainFromSettingsBtn: document.getElementById('openBrainFromSettingsBtn'),
         openCustomStudioFromSettingsBtn: document.getElementById('openCustomStudioFromSettingsBtn'),
@@ -728,13 +677,11 @@
         workspaceTabsNav: document.getElementById('workspaceTabsNav'),
         viewTabChat: document.getElementById('viewTabChat'),
         viewTabStudy: document.getElementById('viewTabStudy'),
-        viewTabVoice: document.getElementById('viewTabVoice'),
         viewTabPresentation: document.getElementById('viewTabPresentation'),
         viewTabImage: document.getElementById('viewTabImage'),
         presentationActiveBadge: document.getElementById('presentationActiveBadge'),
         workspaceViewChat: document.getElementById('workspaceViewChat'),
         workspaceViewStudy: document.getElementById('workspaceViewStudy'),
-        workspaceViewVoice: document.getElementById('workspaceViewVoice'),
         workspaceViewPresentation: document.getElementById('workspaceViewPresentation'),
         workspaceViewImage: document.getElementById('workspaceViewImage'),
 
@@ -1278,8 +1225,7 @@
                     email: u.email || cleanEmail,
                     provider: u.provider || 'email',
                     avatar: u.avatar || (cleanEmail.slice(0, 2).toUpperCase() || 'U'),
-                    themePreference: u.themePreference || (u.settings && u.settings.theme) || 'cyberpunk',
-                    voiceEnabled: u.voiceEnabled !== undefined ? u.voiceEnabled : ((u.settings && u.settings.voiceEnabled !== undefined) ? u.settings.voiceEnabled : true)
+                    themePreference: u.themePreference || (u.settings && u.settings.theme) || 'cyberpunk'
                 };
 
                 const token = responseData.token || ('tok_' + Date.now());
@@ -1294,10 +1240,6 @@
 
                 if (userObj.themePreference) {
                     setTheme(userObj.themePreference);
-                }
-                if (userObj.voiceEnabled !== undefined) {
-                    state.voiceEnabled = userObj.voiceEnabled;
-                    if (window.voiceService) window.voiceService.isVoiceEnabled = userObj.voiceEnabled;
                 }
 
                 await loadSavedState(userObj);
@@ -1370,8 +1312,7 @@
                     email: syncedUser.email || cleanEmail,
                     provider: syncedUser.provider || 'email',
                     avatar: syncedUser.avatar || (name ? name.slice(0, 2).toUpperCase() : 'U'),
-                    themePreference: syncedUser.themePreference || (syncedUser.settings && syncedUser.settings.theme) || 'cyberpunk',
-                    voiceEnabled: syncedUser.voiceEnabled !== undefined ? syncedUser.voiceEnabled : true
+                    themePreference: syncedUser.themePreference || (syncedUser.settings && syncedUser.settings.theme) || 'cyberpunk'
                 };
 
                 state.auth.token = responseData.token;
@@ -1441,8 +1382,7 @@
                     email: syncedUser.email || profile.email || '',
                     provider: (profile.provider || 'google').toLowerCase(),
                     avatar: syncedUser.avatar || profile.avatar || (profile.name ? profile.name.slice(0, 2).toUpperCase() : 'U'),
-                    themePreference: syncedUser.themePreference || (syncedUser.settings && syncedUser.settings.theme) || 'cyberpunk',
-                    voiceEnabled: syncedUser.voiceEnabled !== undefined ? syncedUser.voiceEnabled : true
+                    themePreference: syncedUser.themePreference || (syncedUser.settings && syncedUser.settings.theme) || 'cyberpunk'
                 };
 
                 state.auth.token = responseData.token;
@@ -1500,7 +1440,6 @@
                         if (syncData.user) {
                             guestUser.id = syncData.user.id;
                             guestUser.themePreference = syncData.user.themePreference;
-                            guestUser.voiceEnabled = syncData.user.voiceEnabled;
                         }
                     }
                 } catch (sErr) {}
@@ -1560,7 +1499,6 @@
                         if (syncData.user) {
                             directUser.id = syncData.user.id;
                             directUser.themePreference = syncData.user.themePreference;
-                            directUser.voiceEnabled = syncData.user.voiceEnabled;
                         }
                     }
                 } catch (sErr) {}
@@ -1715,12 +1653,6 @@
                 }
             } catch (err) {}
 
-            // Immediately halt any voice audio or generation
-            try {
-                stopSpeakingVoice();
-                if (window.speechSynthesis) window.speechSynthesis.cancel();
-            } catch (vErr) {}
-
             // Reset all in-memory React & state variables to null/empty
             setCurrentUser(null);
             setMessages([]);
@@ -1855,10 +1787,6 @@
 
                     if (restoredUser.themePreference) {
                         setTheme(restoredUser.themePreference);
-                    }
-                    if (restoredUser.voiceEnabled !== undefined) {
-                        state.voiceEnabled = restoredUser.voiceEnabled;
-                        if (window.voiceService) window.voiceService.isVoiceEnabled = restoredUser.voiceEnabled;
                     }
 
                     this.unlockApp();
@@ -2057,7 +1985,6 @@
         updateFontUI();
         updatePersonaUI();
         updateSfxIcon();
-        updateVoiceIcon();
         updateBrainUIBadges();
 
         if (state.auth && state.auth.isAuthenticated) {
@@ -2182,10 +2109,6 @@
                     }
                     if (rs.font) state.currentFont = rs.font;
                     if (rs.persona) state.currentPersona = rs.persona;
-                    if (rs.voiceEnabled !== undefined && window.voiceService) {
-                        state.voiceEnabled = rs.voiceEnabled;
-                        window.voiceService.isVoiceEnabled = rs.voiceEnabled;
-                    }
                 }
             }
 
@@ -2225,7 +2148,6 @@
                         theme: state.currentTheme,
                         font: state.currentFont,
                         persona: state.currentPersona,
-                        voiceEnabled: state.voiceEnabled,
                         brainProvider: state.brainProvider,
                         imageProvider: state.imageProvider
                     })
@@ -2697,7 +2619,7 @@
             /^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower) ||
             /\b(who are you|what are you|what is your name|what is shivi ?ai|who is shivi ?ai|what can you do|introduce yourself|tell me about yourself|your capabilities)\b/i.test(lower)
         ) {
-            return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft polished writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam-ready notes.\n- **Code & Architecture** — Write, debug, and refactor code across Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and multi-slide PowerPoint decks directly in the workspace.\n- **Live Voice Mode** — Have natural hands-free voice conversations anytime.\n\nWhat would you like to explore today?`;
+            return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft polished writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam-ready notes.\n- **Code & Architecture** — Write, debug, and refactor code across Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and multi-slide PowerPoint decks directly in the workspace.\n\nWhat would you like to explore today?`;
         }
 
         // 3. Math Calculation Evaluator (arithmetic, functions, powers, percentages)
@@ -3079,609 +3001,6 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
     }
 
     // ==========================================
-    // TEXT-TO-SPEECH (TTS) & REAL-TIME VOICE COMPANION
-    // ==========================================
-    function stopSpeakingVoice() {
-        if (window.voiceService) {
-            window.voiceService.stop();
-        } else if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-        }
-        state.isSpeaking = false;
-        updateSpeakingIndicatorUI(false, null);
-    }
-
-    function updateSpeakingIndicatorUI(speaking = null, msgId = null) {
-        const isSpeaking = speaking !== null ? !!speaking : (window.voiceService ? window.voiceService.isSpeaking : state.isSpeaking);
-        state.isSpeaking = isSpeaking;
-
-        // Header Stop Button
-        if (elements.stopSpeakingBtn) {
-            elements.stopSpeakingBtn.style.display = isSpeaking ? 'inline-flex' : 'none';
-        }
-
-        // Floating Speaking Indicator in Chat
-        if (elements.floatingSpeakingIndicator) {
-            elements.floatingSpeakingIndicator.style.display = isSpeaking ? 'flex' : 'none';
-        }
-
-        // Update speaker action buttons across message cards
-        const activeMsgId = msgId || (window.voiceService ? window.voiceService.currentlySpeakingMsgId : null);
-        document.querySelectorAll('.speak-msg-btn').forEach(btn => {
-            const thisMsgId = btn.getAttribute('data-msg-id');
-            const isThisSpeaking = isSpeaking && activeMsgId && thisMsgId === activeMsgId;
-            btn.classList.toggle('speaking', !!isThisSpeaking);
-            const icon = btn.querySelector('i');
-            if (icon) {
-                icon.setAttribute('data-lucide', isThisSpeaking ? 'square' : 'volume-2');
-            }
-            const label = btn.querySelector('.speak-btn-label');
-            if (label) {
-                label.textContent = isThisSpeaking ? 'Stop' : 'Listen';
-            }
-            btn.setAttribute('title', isThisSpeaking ? 'Stop voice readout' : 'Read Aloud');
-        });
-
-        if (window.lucide) {
-            lucide.createIcons();
-        }
-    }
-
-    function speakText(text, msgId = null) {
-        if (!text) return;
-        if (window.voiceService) {
-            window.voiceService.speak(text, () => {
-                updateSpeakingIndicatorUI(false, null);
-            }, msgId);
-            updateSpeakingIndicatorUI(true, msgId);
-            return;
-        }
-
-        // Fallback for standalone speech synthesis
-        if (!('speechSynthesis' in window)) return;
-        stopSpeakingVoice();
-
-        const cleanSpokenText = text
-            .replace(/```[\s\S]*?```/g, 'Code snippet sent in chat.')
-            .replace(/`([^`]+)`/g, '$1')
-            .replace(/[*#_>|]/g, ' ')
-            .trim();
-
-        if (!cleanSpokenText) return;
-
-        const utterance = new SpeechSynthesisUtterance(cleanSpokenText);
-        utterance.rate = state.speechRate || 1.05;
-        utterance.pitch = 1.0;
-
-        const voices = window.speechSynthesis.getVoices();
-        const preferredVoice = voices.find(v => (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Zira') || v.lang.startsWith('en')));
-        if (preferredVoice) {
-            utterance.voice = preferredVoice;
-        }
-
-        utterance.onstart = () => {
-            state.isSpeaking = true;
-            updateSpeakingIndicatorUI(true, msgId);
-        };
-
-        utterance.onend = () => {
-            state.isSpeaking = false;
-            updateSpeakingIndicatorUI(false, null);
-        };
-
-        utterance.onerror = () => {
-            state.isSpeaking = false;
-            updateSpeakingIndicatorUI(false, null);
-        };
-
-        window.speechSynthesis.speak(utterance);
-    }
-
-    // ==========================================
-    // SPEECH-TO-TEXT (STT) VOICE INPUT WITH NATURAL PAUSE AUTO-SEND
-    // ==========================================
-    let recognition = null;
-
-    function initSpeechRecognition() {
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRec) return null;
-
-        const rec = new SpeechRec();
-        rec.continuous = false;
-        rec.interimResults = true;
-        rec.lang = 'en-US';
-
-        rec.onstart = () => {
-            stopSpeakingVoice();
-            state.isRecording = true;
-            if (elements.micBtn) elements.micBtn.classList.add('recording');
-            showToast('Listening... Speak now', 'mic');
-            playSound('click');
-        };
-
-        rec.onresult = (event) => {
-            stopSpeakingVoice();
-            let transcript = '';
-            for (let i = event.resultIndex; i < event.results.length; i++) {
-                transcript += event.results[i][0].transcript;
-            }
-            elements.userInput.value = transcript;
-            handleInputChange();
-        };
-
-        rec.onerror = (event) => {
-            console.warn('Speech recognition error:', event.error);
-            stopRecording();
-            showToast(`Voice input: ${event.error}`, 'alert-triangle');
-        };
-
-        rec.onend = () => {
-            stopRecording();
-            if (elements.userInput.value.trim()) {
-                elements.userInput.focus();
-            }
-        };
-
-        return rec;
-    }
-
-    function toggleRecording() {
-        stopSpeakingVoice(); // Stop voice audio playback immediately when user clicks mic!
-
-        if (state.isRecording) {
-            if (window.voiceService) {
-                window.voiceService.stopListening();
-            } else if (recognition) {
-                recognition.stop();
-            }
-            stopRecording();
-            return;
-        }
-
-        if (window.voiceService && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
-            window.voiceService.startListening({
-                onStart: () => {
-                    state.isRecording = true;
-                    if (elements.micBtn) elements.micBtn.classList.add('recording');
-                    showToast('Listening... Speak now', 'mic');
-                    playSound('click');
-                },
-                onResult: (currentTotal) => {
-                    elements.userInput.value = currentTotal;
-                    handleInputChange();
-                },
-                onFinal: (finalTranscript) => {
-                    stopRecording();
-                    if (finalTranscript && finalTranscript.trim()) {
-                        elements.userInput.value = finalTranscript.trim();
-                        handleInputChange();
-                        handleSendMessage();
-                    }
-                },
-                onEnd: (finalTranscript) => {
-                    stopRecording();
-                    if (elements.userInput.value.trim()) {
-                        elements.userInput.focus();
-                    }
-                },
-                onError: (err) => {
-                    stopRecording();
-                    console.warn('[Voice Companion] Recognition notice:', err);
-                },
-                autoSendOnPause: true
-            });
-            return;
-        }
-
-        // Fallback STT
-        if (!recognition) {
-            recognition = initSpeechRecognition();
-        }
-
-        if (!recognition) {
-            showToast('Speech recognition is not supported in this browser.', 'alert-circle');
-            return;
-        }
-
-        try {
-            recognition.start();
-        } catch (e) {
-            console.error(e);
-        }
-    }
-
-    function stopRecording() {
-        state.isRecording = false;
-        if (elements.micBtn) elements.micBtn.classList.remove('recording');
-        if (window.voiceService) {
-            window.voiceService.stopListening();
-        }
-        stopSpeakingVoice();
-    }
-
-    // =========================================================================
-    // GEMINI & CHATGPT STYLE LIVE CONTINUOUS VOICE CONVERSATION CONTROLLER
-    // =========================================================================
-
-    function populateVoiceSpeakerDropdown(targetLang = null) {
-        if (!elements.voiceSpeakerSelect || !window.voiceService) return;
-        const currentLang = targetLang || (elements.voiceLanguageSelect ? elements.voiceLanguageSelect.value : 'en-IN');
-        const voices = window.voiceService.getAvailableVoices(currentLang);
-
-        elements.voiceSpeakerSelect.innerHTML = '';
-        if (!voices || voices.length === 0) {
-            const opt = document.createElement('option');
-            opt.value = '';
-            opt.textContent = 'Default Voice';
-            elements.voiceSpeakerSelect.appendChild(opt);
-            return;
-        }
-
-        voices.forEach(voice => {
-            const opt = document.createElement('option');
-            opt.value = voice.voiceURI || voice.name;
-            opt.textContent = voice.isNeural ? voice.name : `${voice.name} (${voice.lang})`;
-            elements.voiceSpeakerSelect.appendChild(opt);
-        });
-
-        if (window.voiceService.selectedVoiceKey && window.voiceService.selectedVoiceKey !== 'auto') {
-            elements.voiceSpeakerSelect.value = window.voiceService.selectedVoiceKey;
-        } else if (window.voiceService.selectedVoice) {
-            elements.voiceSpeakerSelect.value = window.voiceService.selectedVoice.voiceURI || window.voiceService.selectedVoice.name;
-        }
-    }
-
-    function updateLiveVoiceOverlayStateUI(stateName) {
-        if (!elements.voiceOrbContainer || !elements.voiceStatusPill) return;
-
-        // 1. Orb Visualizer State
-        elements.voiceOrbContainer.className = `voice-orb-container state-${stateName}`;
-
-        // 2. Status Pill Indicator
-        elements.voiceStatusPill.className = `voice-status-pill status-${stateName}`;
-        const statusMap = {
-            listening: 'Listening...',
-            thinking: 'Thinking...',
-            speaking: 'Speaking...',
-            paused: 'Paused',
-            idle: 'Ready'
-        };
-        if (elements.voiceStatusText) {
-            elements.voiceStatusText.textContent = statusMap[stateName] || 'Live Voice';
-        }
-
-        // 3. Stage Subtitle Hint
-        const hintMap = {
-            listening: 'Listening to your voice... Speak naturally hands-free.',
-            thinking: 'Analyzing context and synthesizing response...',
-            speaking: 'Shivi is speaking. Tap orb or Interrupt to barge in.',
-            paused: 'Conversation paused. Tap Resume to continue.',
-            idle: 'Tap anywhere or speak to begin.'
-        };
-        if (elements.voiceStageHint) {
-            elements.voiceStageHint.textContent = hintMap[stateName] || 'Hands-free two-way conversation mode';
-        }
-
-        // 4. Orb Center Icon Dynamic Transition
-        if (elements.orbCenterIcon) {
-            const iconMap = {
-                listening: 'mic',
-                thinking: 'sparkles',
-                speaking: 'volume-2',
-                paused: 'pause',
-                idle: 'radio'
-            };
-            elements.orbCenterIcon.setAttribute('data-lucide', iconMap[stateName] || 'mic');
-            if (window.lucide) lucide.createIcons();
-        }
-
-        // 5. Update Pause Button Label
-        if (elements.voicePauseResumeLabel && elements.voicePauseResumeIcon) {
-            const isPaused = stateName === 'paused';
-            elements.voicePauseResumeLabel.textContent = isPaused ? 'Resume' : 'Pause';
-            elements.voicePauseResumeIcon.setAttribute('data-lucide', isPaused ? 'play' : 'pause');
-            if (window.lucide) lucide.createIcons();
-        }
-    }
-
-    function updateLiveVoiceTranscriptUI(speaker, text, isInterim = false) {
-        if (!elements.voiceTranscriptCard || !elements.voiceTranscriptText) return;
-
-        elements.voiceTranscriptCard.classList.remove('user-speaking', 'bot-speaking');
-        elements.voiceTranscriptCard.classList.add(speaker === 'user' ? 'user-speaking' : 'bot-speaking');
-
-        if (elements.speakerName) {
-            elements.speakerName.textContent = speaker === 'user' ? (isInterim ? 'You (speaking...)' : 'You') : 'Shivi AI';
-        }
-        if (elements.speakerIcon) {
-            elements.speakerIcon.setAttribute('data-lucide', speaker === 'user' ? 'user' : 'sparkles');
-            if (window.lucide) lucide.createIcons();
-        }
-
-        elements.voiceTranscriptText.textContent = text || (speaker === 'user' ? 'Listening...' : 'Thinking...');
-    }
-
-    /**
-     * Dedicated Voice Call AI Dispatcher
-     * Produces natural, concise conversational answers without canned repetitive templates
-     */
-    async function queryLiveVoiceAI(speechText, knowledgeContext = '', history = []) {
-        const isAskingCreator = /\b(who made you|who created you|who built you|your developer|your creator|your owner|kisne banaya|tumhara malik|tumhe kisne|developer kaun|creator kaun)\b/i.test(speechText);
-
-        const creatorInstruction = isAskingCreator
-            ? `The user is asking who created you. Reply proudly that you were created and developed by Shivansh (Shivi).`
-            : `CRITICAL SILENCE RULE: Do NOT mention your creator, developer, or the name "Shivansh" in this response. Answer ONLY the user's actual question directly and naturally without any self-introduction.`;
-
-        const voiceSystemPrompt = `You are ShiviAI, speaking in a live, real-time voice call with the user.
-${creatorInstruction}
-Speak naturally, warmly, and concisely as if talking on the phone (1 to 3 spoken sentences maximum).
-NEVER use markdown formatting, markdown headers (#), bullet points, tables, asterisks, or code blocks, because your words will be read aloud through text-to-speech. Answer directly and engagingly.`;
-
-        // 1. Direct call to backend /api/chat with active LLM pipeline (Groq / Gemini / OpenAI / OpenRouter)
-        try {
-            const provider = state.brainProvider || 'auto';
-            const key = (state.apiKeys[provider] || '').trim();
-            const activeLangId = (window.voiceService && window.voiceService.activeLanguageConfig)
-                ? window.voiceService.activeLanguageConfig.id
-                : (elements.voiceLanguageSelect ? elements.voiceLanguageSelect.value : 'English');
-            const res = await fetch('/api/chat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    message: speechText,
-                    history: (history || []).slice(-6),
-                    persona: state.currentPersona || 'companion',
-                    provider: provider,
-                    apiKey: key,
-                    voice_mode: true,
-                    language: activeLangId,
-                    systemPrompt: voiceSystemPrompt,
-                    knowledgeContext: knowledgeContext,
-                    mode: 'voice'
-                })
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                if (data.success && data.reply && data.reply.trim()) {
-                    return data.reply.trim();
-                }
-            }
-        } catch (serverErr) {
-            console.warn('[Live Voice /api/chat error]:', serverErr.message);
-        }
-
-        // 2. Direct client fallback via queryLiveAI if available
-        try {
-            const clientReply = await queryLiveAI(speechText, knowledgeContext, (history || []).slice(-6), []);
-            if (clientReply && clientReply.trim()) {
-                return clientReply.trim();
-            }
-        } catch (_) {}
-
-        // 3. Spoken natural fallback (never repetitive canned markdown tables!)
-        return `I heard you ask about ${speechText}. Could you tell me a little more so I can help?`;
-    }
-
-    async function handleLiveVoiceUserUtterance(userSpeech) {
-        if (!userSpeech || !userSpeech.trim()) return;
-        const cleanUserSpeech = userSpeech.trim();
-
-        // 1. Show user speech in Voice Overlay Subtitle Card
-        updateLiveVoiceTranscriptUI('user', cleanUserSpeech, false);
-
-        // 2. Add to active Chat Session in the main UI
-        let session = getCurrentSession();
-        if (!session) {
-            session = createNewSession();
-        }
-
-        const userMsg = {
-            id: 'msg_' + Date.now(),
-            role: 'user',
-            content: cleanUserSpeech,
-            timestamp: new Date().toISOString()
-        };
-        session.messages.push(userMsg);
-        saveMessageToMongo(session.id, userMsg);
-        saveState();
-
-        if (elements.welcomeHero) elements.welcomeHero.style.display = 'none';
-        appendMessageToDOM(userMsg, session.messages.length - 1);
-        scrollToBottom();
-
-        // 3. Set overlay state to 'thinking'
-        if (window.voiceService) {
-            window.voiceService.setConversationState('thinking');
-        }
-        updateLiveVoiceTranscriptUI('assistant', 'Thinking...');
-
-        // 4. Retrieve knowledge base context & chat history
-        const knowledgeContext = retrieveBrainKnowledge(cleanUserSpeech);
-        const history = (session.messages || []).slice(0, -1).map(m => ({
-            role: m.role,
-            content: m.content
-        }));
-
-        try {
-            let aiReply = '';
-            // Check identity or query dynamic voice AI
-            if (isIdentityQuery(cleanUserSpeech)) {
-                aiReply = IDENTITY_DIRECT_REPLY;
-            } else {
-                aiReply = await queryLiveVoiceAI(cleanUserSpeech, knowledgeContext, history);
-            }
-
-            if (!aiReply || !aiReply.trim()) {
-                aiReply = "I am listening closely. What would you like to explore next?";
-            }
-
-            // 5. Append AI message to Chat Session
-            const aiMsg = {
-                id: 'msg_' + Date.now(),
-                role: 'assistant',
-                content: aiReply,
-                timestamp: new Date().toISOString()
-            };
-            session.messages.push(aiMsg);
-            saveMessageToMongo(session.id, aiMsg);
-            saveState();
-            appendMessageToDOM(aiMsg, session.messages.length - 1);
-            scrollToBottom();
-            playSound('receive');
-
-            // 6. Update Voice Overlay Transcript
-            updateLiveVoiceTranscriptUI('assistant', aiReply);
-
-            // 7. Transition to speaking state and speak aloud
-            if (window.voiceService && window.voiceService.isContinuousMode) {
-                window.voiceService.speak(aiReply, () => {
-                    // Trigger continuous re-arming on completion!
-                    if (window.voiceService && window.voiceService.isContinuousMode) {
-                        window.voiceService.onAiResponseFinished();
-                    }
-                }, aiMsg.id);
-            } else {
-                speakText(aiReply, aiMsg.id);
-            }
-
-        } catch (err) {
-            console.error('[Live Voice] Generation error:', err);
-            const errReply = "I ran into a connection issue. Could you please say that again?";
-            updateLiveVoiceTranscriptUI('assistant', errReply);
-            if (window.voiceService && window.voiceService.isContinuousMode) {
-                window.voiceService.speak(errReply, () => {
-                    window.voiceService.onAiResponseFinished();
-                });
-            }
-        }
-    }
-
-    function openLiveVoiceOverlay() {
-        stopSpeakingVoice();
-        stopRecording();
-
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRec) {
-            showToast('Voice mode requires a Web Speech API compatible browser (Chrome, Edge, Safari).', 'alert-circle');
-            return;
-        }
-
-        if (!elements.voiceOverlay) return;
-
-        // Populate voices & sync language
-        const initialLang = elements.voiceLanguageSelect ? elements.voiceLanguageSelect.value : 'en-IN';
-        if (window.voiceService) {
-            window.voiceService.setLanguage(initialLang);
-        }
-        populateVoiceSpeakerDropdown(initialLang);
-
-        // Display modal
-        elements.voiceOverlay.style.display = 'flex';
-        void elements.voiceOverlay.offsetWidth;
-        elements.voiceOverlay.classList.add('active');
-
-        // Reset UI text & indicators
-        updateLiveVoiceOverlayStateUI('listening');
-        updateLiveVoiceTranscriptUI('assistant', 'Shivi is listening. Speak anything to begin...');
-
-        if (elements.voiceMuteMicBtn) {
-            elements.voiceMuteMicBtn.classList.remove('active');
-            if (elements.voiceMuteLabel) elements.voiceMuteLabel.textContent = 'Mic On';
-            if (elements.voiceMuteIcon) elements.voiceMuteIcon.setAttribute('data-lucide', 'mic');
-        }
-
-        // Start continuous two-way loop
-        if (window.voiceService) {
-            window.voiceService.startContinuousMode({
-                onUserMessage: async (userSpeech) => {
-                    await handleLiveVoiceUserUtterance(userSpeech);
-                },
-                onTranscriptUpdate: (interimText) => {
-                    updateLiveVoiceTranscriptUI('user', interimText, true);
-                },
-                onStateChange: (newState) => {
-                    updateLiveVoiceOverlayStateUI(newState);
-                },
-                onError: (err) => {
-                    console.warn('[Live Voice] Service notice:', err);
-                }
-            });
-        }
-
-        playSound('click');
-        showToast('Live Hands-Free Voice Mode Active', 'radio');
-    }
-
-    function closeLiveVoiceOverlay() {
-        if (!elements.voiceOverlay) return;
-
-        if (window.voiceService) {
-            window.voiceService.stopContinuousMode();
-        }
-
-        elements.voiceOverlay.classList.remove('active');
-        setTimeout(() => {
-            elements.voiceOverlay.style.display = 'none';
-        }, 300);
-
-        showToast('Live Voice Session Ended', 'phone-off');
-    }
-
-    function toggleLiveVoiceMute() {
-        if (!window.voiceService) return;
-        const isMuted = window.voiceService.toggleMicMute();
-        if (elements.voiceMuteMicBtn) {
-            elements.voiceMuteMicBtn.classList.toggle('active', isMuted);
-            if (elements.voiceMuteLabel) {
-                elements.voiceMuteLabel.textContent = isMuted ? 'Mic Muted' : 'Mic On';
-            }
-            if (elements.voiceMuteIcon) {
-                elements.voiceMuteIcon.setAttribute('data-lucide', isMuted ? 'mic-off' : 'mic');
-                if (window.lucide) lucide.createIcons();
-            }
-        }
-        showToast(isMuted ? 'Microphone Muted' : 'Microphone Unmuted', isMuted ? 'mic-off' : 'mic');
-    }
-
-    function interruptVoicePlayback() {
-        if (!window.voiceService) return;
-        window.voiceService.interruptBotSpeech();
-        updateLiveVoiceOverlayStateUI('listening');
-        updateLiveVoiceTranscriptUI('assistant', 'Interrupted. Listening to you...');
-        showToast('Interrupted Shivi', 'square');
-    }
-
-    function toggleLiveVoicePause() {
-        if (!window.voiceService) return;
-        if (window.voiceService.conversationState === 'paused') {
-            window.voiceService.resumeContinuousListening();
-            updateLiveVoiceOverlayStateUI('listening');
-            showToast('Voice session resumed', 'play');
-        } else {
-            window.voiceService.pauseContinuousMode();
-            updateLiveVoiceOverlayStateUI('paused');
-            showToast('Voice session paused', 'pause');
-        }
-    }
-
-    function handleOrbClick() {
-        if (!window.voiceService) return;
-        // If Shivi is currently speaking, clicking the orb barges in (interrupts)
-        if (window.voiceService.isSpeaking) {
-            interruptVoicePlayback();
-            return;
-        }
-        // If paused, resumes
-        if (window.voiceService.conversationState === 'paused') {
-            toggleLiveVoicePause();
-            return;
-        }
-        // If listening, plays gentle feedback click
-        playSound('click');
-    }
-
-    // ==========================================
     // UI RENDERING FUNCTIONS
     // ==========================================
     function renderHistoryList() {
@@ -3738,7 +3057,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
 
                 item.querySelector('.history-item-left').addEventListener('click', async () => {
                     if (state.currentSessionId !== session.id) {
-                        stopSpeakingVoice();
                         playSound('click');
                         state.currentSessionId = session.id;
                         setActiveChatId(session.id);
@@ -4993,18 +4311,17 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
     }
 
     function switchWorkspaceView(viewName) {
-        const prevView = state.activeWorkspaceView;
-        state.activeWorkspaceView = viewName;
+        const targetView = ['chat', 'study', 'presentation', 'image'].includes(viewName) ? viewName : 'chat';
+        state.activeWorkspaceView = targetView;
         const tabs = [
             { id: 'chat', tabEl: elements.viewTabChat, viewEl: elements.workspaceViewChat },
             { id: 'study', tabEl: elements.viewTabStudy, viewEl: elements.workspaceViewStudy },
-            { id: 'voice', tabEl: elements.viewTabVoice, viewEl: elements.workspaceViewVoice },
             { id: 'presentation', tabEl: elements.viewTabPresentation, viewEl: elements.workspaceViewPresentation },
             { id: 'image', tabEl: elements.viewTabImage, viewEl: elements.workspaceViewImage }
         ];
 
         tabs.forEach(t => {
-            const isActive = (t.id === viewName);
+            const isActive = (t.id === targetView);
             if (t.tabEl) t.tabEl.classList.toggle('active', isActive);
             if (t.viewEl) {
                 t.viewEl.classList.toggle('active', isActive);
@@ -5017,22 +4334,10 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             elements.inputActionMenu.classList.remove('open');
         }
 
-        if (prevView === 'voice' && viewName !== 'voice' && typeof LiveVoicePage !== 'undefined') {
-            LiveVoicePage.stopCall(false);
-        }
-        if (prevView === 'study' && viewName !== 'study' && typeof StudyTutorPage !== 'undefined') {
-            StudyTutorPage.stopAudio();
-        }
-
-        if (viewName === 'presentation') {
+        if (targetView === 'presentation') {
             if (state.canvas.artifact && state.canvas.artifact.type === 'ppt' && state.canvas.artifact.data) {
                 renderPptSlide(state.canvas.currentSlideIndex || 0);
             }
-        } else if (viewName === 'voice' && typeof LiveVoicePage !== 'undefined') {
-            if (elements.voiceOverlay && elements.voiceOverlay.classList.contains('active')) {
-                closeLiveVoiceOverlay();
-            }
-            LiveVoicePage.startCall();
         }
 
         if (window.lucide) lucide.createIcons();
@@ -6194,10 +5499,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                             <button class="msg-action-btn copy-msg-btn" title="Copy response" data-content="${escapeHtml(msg.content)}">
                                 <i data-lucide="copy"></i>
                             </button>
-                            <button class="msg-action-btn speak-msg-btn" title="Read Aloud" data-content="${escapeHtml(msg.content)}" data-msg-id="${msg.id || ('msg_' + index)}">
-                                <i data-lucide="volume-2"></i>
-                                <span class="speak-btn-label">Listen</span>
-                            </button>
                             <button class="msg-action-btn like-btn" title="Helpful response">
                                 <i data-lucide="thumbs-up"></i>
                             </button>
@@ -6274,18 +5575,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 });
             }
 
-            const speakBtn = row.querySelector('.speak-msg-btn');
-            if (speakBtn) {
-                speakBtn.addEventListener('click', () => {
-                    const msgId = speakBtn.getAttribute('data-msg-id') || msg.id;
-                    if (window.voiceService && window.voiceService.isSpeaking && window.voiceService.currentlySpeakingMsgId === msgId) {
-                        stopSpeakingVoice();
-                    } else {
-                        speakText(msg.content, msgId);
-                    }
-                });
-            }
-
             const likeBtn = row.querySelector('.like-btn');
             const dislikeBtn = row.querySelector('.dislike-btn');
             if (likeBtn && dislikeBtn) {
@@ -6354,7 +5643,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         const prompt = (rawPrompt || '').trim();
         if (!prompt || state.isGenerating) return;
 
-        stopSpeakingVoice();
         closeImageStudioModal();
 
         let session = getCurrentSession();
@@ -6564,15 +5852,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             return { type: 'PRESENTATION', topic: topic, slideCount: slideCount };
         }
 
-        // 3. Tool Call: Live Voice Continuous Hands-Free Mode
-        const isVoiceSlash = /^\/(voice|live|call|talk|speak|listen)\b/i.test(t);
-        const isVoiceNatural = /^(?:start|open|launch|enable|activate|switch\s+to)\s+(?:live\s+)?(?:voice|call|conversation|talk)(?:\s+mode)?$/i.test(t)
-            || /^(?:baat\s+karo|aawaz\s+se\s+baat\s+karo|voice\s+mode\s+chalu\s+karo)$/i.test(t);
-
-        if (isVoiceSlash || isVoiceNatural) {
-            return { type: 'LIVE_VOICE' };
-        }
-
         return { type: 'CHAT' };
     }
 
@@ -6591,7 +5870,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             return;
         }
 
-        stopSpeakingVoice();
         state.isGenerating = true;
         elements.sendBtn.disabled = true;
 
@@ -6775,14 +6053,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         // 1. Agentic Tool Calling & Intent Detection
         const intent = detectIntent(text);
 
-        if (intent.type === 'LIVE_VOICE') {
-            elements.userInput.value = '';
-            elements.userInput.style.height = 'auto';
-            handleInputChange();
-            openLiveVoiceOverlay();
-            return;
-        }
-
         if (intent.type === 'IMAGE') {
             elements.userInput.value = '';
             elements.userInput.style.height = 'auto';
@@ -6825,8 +6095,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             generatePresentation(intent.topic, intent.slideCount);
             return;
         }
-
-        stopSpeakingVoice();
 
         // Capture current attachments and reset preview
         const attachmentsToSend = [...(state.currentAttachments || [])];
@@ -6937,11 +6205,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             appendMessageToDOM(aiMsg, session.messages.length - 1);
             scrollToBottom();
             playSound('receive');
-
-            // Optional Voice Read Aloud
-            if (window.voiceService ? window.voiceService.isVoiceEnabled : state.voiceEnabled) {
-                speakText(aiReply, aiMsg.id);
-            }
 
         } catch (err) {
             console.error('Generation error:', err);
@@ -7522,8 +6785,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 brainProvider: state.brainProvider,
                 apiModels: state.apiModels,
                 sfxEnabled: state.sfxEnabled,
-                voiceEnabled: state.voiceEnabled,
-                speechRate: state.speechRate,
                 sfxVolume: state.sfxVolume
             }
         };
@@ -8140,18 +7401,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         if (window.lucide) lucide.createIcons();
     }
 
-    function updateVoiceIcon() {
-        const isEnabled = window.voiceService ? window.voiceService.isVoiceEnabled : state.voiceEnabled;
-        state.voiceEnabled = isEnabled;
-        if (elements.voiceToggleBtn) {
-            elements.voiceToggleBtn.classList.toggle('active', isEnabled);
-        }
-        if (elements.voiceIcon) {
-            elements.voiceIcon.setAttribute('data-lucide', isEnabled ? 'volume-2' : 'volume-x');
-        }
-        if (window.lucide) lucide.createIcons();
-    }
-
     // ==========================================
     // SETTINGS MODAL HANDLERS
     // ==========================================
@@ -8170,14 +7419,15 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         if (elements.fontSelect) {
             elements.fontSelect.value = state.currentFont;
         }
-        elements.speechRateSlider.value = state.speechRate;
-        elements.speechRateVal.textContent = state.speechRate + 'x';
-        elements.sfxVolumeSlider.value = state.sfxVolume;
+        if (elements.sfxVolumeSlider) {
+            elements.sfxVolumeSlider.value = state.sfxVolume;
+        }
     }
 
     function saveSettings() {
-        state.speechRate = parseFloat(elements.speechRateSlider.value) || 1.0;
-        state.sfxVolume = parseFloat(elements.sfxVolumeSlider.value) || 0.5;
+        if (elements.sfxVolumeSlider) {
+            state.sfxVolume = parseFloat(elements.sfxVolumeSlider.value) || 0.5;
+        }
         if (elements.fontSelect) {
             setFont(elements.fontSelect.value);
         }
@@ -8220,7 +7470,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
     }
 
     function clearCurrentScreen() {
-        stopSpeakingVoice();
         const session = getCurrentSession();
         if (session && session.messages.length) {
             session.messages = [];
@@ -8233,7 +7482,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
 
     function clearAllHistory() {
         if (!confirm('Are you sure you want to clear all chat history? This cannot be undone.')) return;
-        stopSpeakingVoice();
         state.sessions = [];
         state.recentChats = [];
         setRecentChats([]);
@@ -8300,7 +7548,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         window.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
-                stopSpeakingVoice();
                 switchWorkspaceView('chat');
                 startFreshNewChat();
                 if (elements.userInput) {
@@ -8316,7 +7563,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         // New Chat Button
         if (elements.newChatBtn) {
             elements.newChatBtn.addEventListener('click', () => {
-                stopSpeakingVoice();
                 switchWorkspaceView('chat');
                 startFreshNewChat();
                 if (elements.userInput) {
@@ -8408,141 +7654,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         }
         if (elements.sidebarBackdrop) {
             elements.sidebarBackdrop.addEventListener('click', closeSidebarOnMobile);
-        }
-
-        // ==========================================
-        // LIVE CONTINUOUS VOICE MODE EVENT LISTENERS
-        // ==========================================
-        if (elements.headerLiveVoiceBtn) {
-            elements.headerLiveVoiceBtn.addEventListener('click', openLiveVoiceOverlay);
-        }
-        if (elements.startLiveVoiceBtn) {
-            elements.startLiveVoiceBtn.addEventListener('click', openLiveVoiceOverlay);
-        }
-        if (elements.popoverLiveVoiceBtn) {
-            elements.popoverLiveVoiceBtn.addEventListener('click', () => {
-                if (elements.userProfilePopover) elements.userProfilePopover.classList.remove('open');
-                openLiveVoiceOverlay();
-            });
-        }
-        if (elements.menuActionLiveVoice) {
-            elements.menuActionLiveVoice.addEventListener('click', () => {
-                if (elements.inputActionMenu) elements.inputActionMenu.classList.remove('open');
-                if (elements.actionMenuBtn) elements.actionMenuBtn.classList.remove('active');
-                openLiveVoiceOverlay();
-            });
-        }
-
-        // Live Voice Overlay Controls
-        if (elements.voiceCloseBtn) {
-            elements.voiceCloseBtn.addEventListener('click', closeLiveVoiceOverlay);
-        }
-        if (elements.voiceEndSessionBtn) {
-            elements.voiceEndSessionBtn.addEventListener('click', closeLiveVoiceOverlay);
-        }
-        if (elements.voiceMuteMicBtn) {
-            elements.voiceMuteMicBtn.addEventListener('click', toggleLiveVoiceMute);
-        }
-        if (elements.voiceDoneSpeakingBtn) {
-            elements.voiceDoneSpeakingBtn.addEventListener('click', () => {
-                if (window.voiceService) {
-                    window.voiceService.commitCurrentTranscriptNow();
-                }
-            });
-        }
-        if (elements.voiceInterruptBtn) {
-            elements.voiceInterruptBtn.addEventListener('click', interruptVoicePlayback);
-        }
-        if (elements.voicePauseResumeBtn) {
-            elements.voicePauseResumeBtn.addEventListener('click', toggleLiveVoicePause);
-        }
-        if (elements.voiceOrbContainer) {
-            elements.voiceOrbContainer.addEventListener('click', handleOrbClick);
-            elements.voiceOrbContainer.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleOrbClick();
-                }
-            });
-        }
-        if (elements.voiceLanguageSelect) {
-            elements.voiceLanguageSelect.addEventListener('change', (e) => {
-                const newLang = e.target.value;
-                if (window.voiceService) {
-                    window.voiceService.setLanguage(newLang);
-                }
-                populateVoiceSpeakerDropdown(newLang);
-                showToast(`Language set to ${newLang}`, 'languages');
-            });
-        }
-        if (elements.voiceSpeakerSelect) {
-            elements.voiceSpeakerSelect.addEventListener('change', (e) => {
-                const voiceVal = e.target.value;
-                if (window.voiceService) {
-                    window.voiceService.setSpeakerVoice(voiceVal);
-                    const cleanLabel = voiceVal.replace(/^neural_/, 'Neural ');
-                    showToast(`Voice set to: ${cleanLabel}`, 'volume-2');
-                }
-            });
-        }
-
-        // Close Voice Overlay on Escape
-        window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && elements.voiceOverlay && elements.voiceOverlay.classList.contains('active')) {
-                closeLiveVoiceOverlay();
-            }
-        });
-
-        // Speech synthesis voice change event handler to refresh picker & cached voices
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.onvoiceschanged = () => {
-                if (typeof LiveVoicePage !== 'undefined') {
-                    LiveVoicePage.refreshCachedVoices();
-                }
-                populateVoiceSpeakerDropdown();
-            };
-        }
-
-        // Voice Input (Mic)
-        if (elements.micBtn) {
-            elements.micBtn.addEventListener('click', toggleRecording);
-        }
-
-        // Stop Speaking Audio Button (Header)
-        if (elements.stopSpeakingBtn) {
-            elements.stopSpeakingBtn.addEventListener('click', () => {
-                stopSpeakingVoice();
-                showToast('Audio playback stopped', 'square');
-            });
-        }
-
-        // Floating Speaking Indicator Mute Button
-        if (elements.floatingMuteBtn) {
-            elements.floatingMuteBtn.addEventListener('click', () => {
-                stopSpeakingVoice();
-                showToast('Voice readout muted', 'volume-x');
-            });
-        }
-
-        // Voice TTS Toggle
-        if (elements.voiceToggleBtn) {
-            elements.voiceToggleBtn.addEventListener('click', () => {
-                let newState = false;
-                if (window.voiceService) {
-                    newState = window.voiceService.toggleVoice();
-                } else {
-                    state.voiceEnabled = !state.voiceEnabled;
-                    newState = state.voiceEnabled;
-                    if (!newState) stopSpeakingVoice();
-                    // Persist voice toggle strictly to MongoDB
-                    updatePreferencesInMongo({ voiceEnabled: newState });
-                }
-                state.voiceEnabled = newState;
-                saveState();
-                updateVoiceIcon();
-                playSound('click');
-                showToast(newState ? 'Voice readout turned ON' : 'Voice readout turned OFF', newState ? 'volume-2' : 'volume-x');
-            });
         }
 
         // Sound SFX Toggle
@@ -9163,12 +8274,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             }
         });
 
-        if (elements.speechRateSlider && elements.speechRateVal) {
-            elements.speechRateSlider.addEventListener('input', (e) => {
-                elements.speechRateVal.textContent = e.target.value + 'x';
-            });
-        }
-
         if (elements.fontSelect) {
             elements.fontSelect.addEventListener('change', (e) => {
                 setFont(e.target.value);
@@ -9178,7 +8283,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         if (elements.resetDefaultsBtn) {
             elements.resetDefaultsBtn.addEventListener('click', () => {
                 state.brainProvider = 'builtin';
-                state.speechRate = 1.0;
                 state.sfxVolume = 0.5;
                 setFont('poppins');
                 setTheme('midnight');
@@ -9444,12 +8548,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 switchWorkspaceView('study');
             });
         }
-        if (elements.viewTabVoice) {
-            elements.viewTabVoice.addEventListener('click', (e) => {
-                e.preventDefault();
-                switchWorkspaceView('voice');
-            });
-        }
         if (elements.viewTabPresentation) {
             elements.viewTabPresentation.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -9470,7 +8568,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 e.preventDefault();
                 const view = tabBtn.getAttribute('data-view')
                     || (tabBtn.id === 'viewTabStudy' ? 'study'
-                    : tabBtn.id === 'viewTabVoice' ? 'voice'
                     : tabBtn.id === 'viewTabPresentation' ? 'presentation'
                     : tabBtn.id === 'viewTabImage' ? 'image'
                     : 'chat');
@@ -10238,10 +9335,8 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             markdown: '',
             quiz: [],
             userAnswers: {},
-            isLoading: false,
-            isReadingAloud: false
+            isLoading: false
         },
-        speechQueueTimer: null,
 
         bindCopyButtons(container) {
             if (!container) return;
@@ -10269,7 +9364,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             const tocNav = document.getElementById('studyTocNav');
             const quizBtn = document.getElementById('studyQuizBtn');
             const closeQuizBtn = document.getElementById('studyCloseQuizBtn');
-            const listenBtn = document.getElementById('studyListenBtn');
             const saveMdBtn = document.getElementById('studySaveMdBtn');
             const printBtn = document.getElementById('studyPrintBtn');
             const doubtBtn = document.getElementById('studyDoubtBtn');
@@ -10332,7 +9426,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
                 const panel = document.getElementById('studyQuizPanel');
                 if (panel) panel.style.display = 'none';
             });
-            if (listenBtn) listenBtn.addEventListener('click', () => this.toggleAudio());
             if (saveMdBtn) saveMdBtn.addEventListener('click', () => this.downloadMarkdown());
             if (printBtn) printBtn.addEventListener('click', () => this.printNotes());
             if (doubtBtn) doubtBtn.addEventListener('click', () => this.toggleDoubtDrawer());
@@ -10350,7 +9443,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
 
         async loadTopic(topic, level = 'B.Tech / Exam Prep') {
             if (!topic || this.state.isLoading) return;
-            this.stopAudio();
             this.state.isLoading = true;
             this.state.topic = topic;
             this.state.level = level;
@@ -10556,67 +9648,6 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             }
         },
 
-        toggleAudio() {
-            if (!this.state.markdown) {
-                showToast('Load a study chapter to listen to audio notes.', 'info');
-                return;
-            }
-            if (this.state.isReadingAloud) {
-                this.stopAudio();
-                return;
-            }
-            const synth = window.speechSynthesis;
-            if (!synth) {
-                showToast('Speech synthesis is unavailable in this browser.', 'alert-circle');
-                return;
-            }
-            synth.cancel();
-            const rawPlain = (window.voiceService && typeof window.voiceService.cleanTextForSpeech === 'function')
-                ? window.voiceService.cleanTextForSpeech(this.state.markdown)
-                : this.state.markdown.replace(/[#*`>$]/g, ' ').replace(/\s+/g, ' ').trim();
-
-            if (!rawPlain) return;
-            const labelEl = document.getElementById('studyListenLabel');
-            this.state.isReadingAloud = true;
-            if (labelEl) labelEl.textContent = '⏹ Stop Audio Reader';
-
-            const sentences = rawPlain.match(/[^.!?]+[.!?]*/g) || [rawPlain];
-            let chunkIdx = 0;
-
-            const speakNext = () => {
-                if (!this.state.isReadingAloud || chunkIdx >= sentences.length) {
-                    this.stopAudio();
-                    return;
-                }
-                const piece = sentences[chunkIdx].trim();
-                chunkIdx += 1;
-                if (!piece) {
-                    speakNext();
-                    return;
-                }
-                const utt = new SpeechSynthesisUtterance(piece);
-                if (typeof window.getBestNaturalVoice === 'function') {
-                    const best = window.getBestNaturalVoice(synth, 'en-IN');
-                    if (best) utt.voice = best;
-                }
-                utt.lang = 'en-IN';
-                utt.rate = 1.02;
-                utt.onend = () => speakNext();
-                utt.onerror = () => this.stopAudio();
-                synth.speak(utt);
-            };
-            speakNext();
-        },
-
-        stopAudio() {
-            this.state.isReadingAloud = false;
-            if (typeof window !== 'undefined' && window.speechSynthesis) {
-                try { window.speechSynthesis.cancel(); } catch (_) {}
-            }
-            const labelEl = document.getElementById('studyListenLabel');
-            if (labelEl) labelEl.textContent = '🔊 Listen to Notes (Audio Reader)';
-        },
-
         downloadMarkdown() {
             if (!this.state.markdown) {
                 showToast('Generate a study chapter before saving.', 'info');
@@ -10700,645 +9731,8 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
         }
     };
 
-    // ==========================================
-    // PAGE 2: DEDICATED LIVE CALLING / VOICE ASSISTANT CONTROLLER
-    // ==========================================
-    const VOICE_LANG_FALLBACK_MAP = {
-        English: { id: 'English', label: 'English (India)', sttCode: 'en-IN', ttsFallbacks: ['en-IN', 'en-GB', 'en-US'] },
-        Hinglish: { id: 'Hinglish', label: 'Hinglish', sttCode: 'hi-IN', ttsFallbacks: ['hi-IN', 'en-IN'] },
-        Hindi: { id: 'Hindi', label: 'Hindi', sttCode: 'hi-IN', ttsFallbacks: ['hi-IN'] },
-        Marathi: { id: 'Marathi', label: 'Marathi', sttCode: 'mr-IN', ttsFallbacks: ['mr-IN', 'hi-IN'] },
-        Bengali: { id: 'Bengali', label: 'Bengali', sttCode: 'bn-IN', ttsFallbacks: ['bn-IN', 'bn-BD'] },
-        Tamil: { id: 'Tamil', label: 'Tamil', sttCode: 'ta-IN', ttsFallbacks: ['ta-IN'] }
-    };
-
-    const LiveVoicePage = {
-        isCallActive: false,
-        isMuted: false,
-        isPaused: false,
-        isSpeaking: false,
-        isAiSpeaking: false,
-        isThinking: false,
-        speechToken: 0,
-        activeLanguage: 'English',
-        lang: 'en-IN',
-        langConfig: VOICE_LANG_FALLBACK_MAP.English,
-        cachedVoices: [],
-        history: [],
-        recognition: null,
-        mediaStream: null,
-        audioCtx: null,
-        analyser: null,
-        freqData: null,
-        rafId: null,
-        timerInterval: null,
-        silenceTimer: null,
-        restartTimer: null,
-        echoDelayTimer: null,
-        keepAliveTimer: null,
-        callStartMs: 0,
-        committedTranscript: '',
-        fullTranscript: '',
-
-        getLangConfig(langOrKey) {
-            if (typeof window !== 'undefined' && typeof window.resolveVoiceLanguageConfig === 'function') {
-                return window.resolveVoiceLanguageConfig(langOrKey || this.activeLanguage);
-            }
-            const raw = String(langOrKey || this.activeLanguage || 'English').trim();
-            if (VOICE_LANG_FALLBACK_MAP[raw]) return VOICE_LANG_FALLBACK_MAP[raw];
-            const lower = raw.toLowerCase();
-            for (const cfg of Object.values(VOICE_LANG_FALLBACK_MAP)) {
-                if (cfg.id.toLowerCase() === lower || cfg.sttCode.toLowerCase() === lower) return cfg;
-            }
-            return VOICE_LANG_FALLBACK_MAP.English;
-        },
-
-        refreshCachedVoices() {
-            const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-            if (synth && typeof synth.getVoices === 'function') {
-                try {
-                    const list = synth.getVoices() || [];
-                    if (list.length > 0) this.cachedVoices = list;
-                } catch (_) {}
-            }
-        },
-
-        init() {
-            const orb = document.getElementById('voicePageOrb');
-            const muteBtn = document.getElementById('voicePageMuteBtn');
-            const pauseBtn = document.getElementById('voicePagePauseBtn');
-            const interruptBtn = document.getElementById('voicePageInterruptBtn');
-            const langSelect = document.getElementById('voicePageLangSelect');
-            const langBtn = document.getElementById('voicePageLangBtn');
-            const endBtn = document.getElementById('voicePageEndBtn');
-
-            this.refreshCachedVoices();
-
-            if (orb) orb.addEventListener('click', () => this.interruptSpeech());
-            if (interruptBtn) interruptBtn.addEventListener('click', () => this.interruptSpeech());
-            if (muteBtn) muteBtn.addEventListener('click', () => this.toggleMute());
-            if (pauseBtn) pauseBtn.addEventListener('click', () => this.togglePause());
-            if (langSelect) {
-                langSelect.addEventListener('change', (e) => this.setLanguage(e.target.value));
-                this.langConfig = this.getLangConfig(langSelect.value || 'English');
-                this.activeLanguage = this.langConfig.id;
-                this.lang = this.langConfig.sttCode;
-            } else if (langBtn) {
-                langBtn.addEventListener('click', () => this.toggleLanguage());
-            }
-            if (endBtn) endBtn.addEventListener('click', () => this.stopCall(true));
-        },
-
-        setStatus(stateKey, badgeText, hintText) {
-            const badge = document.getElementById('voicePageStatusBadge');
-            const orb = document.getElementById('voicePageOrb');
-            const orbIcon = document.getElementById('voicePageOrbIcon');
-            const hint = document.getElementById('voicePageHint');
-
-            if (badge) {
-                badge.className = `voice-page-status-badge status-${stateKey}`;
-                badge.textContent = badgeText;
-            }
-            if (orb) {
-                orb.className = `voice-page-orb state-${stateKey}`;
-            }
-            if (orbIcon) {
-                const iconMap = {
-                    listening: 'mic',
-                    thinking: 'sparkles',
-                    speaking: 'volume-2',
-                    muted: 'mic-off',
-                    paused: 'pause'
-                };
-                orbIcon.setAttribute('data-lucide', iconMap[stateKey] || 'mic');
-                if (window.lucide) lucide.createIcons();
-            }
-            if (hint && hintText) hint.textContent = hintText;
-        },
-
-        appendTranscript(speaker, text) {
-            const list = document.getElementById('voicePageTranscriptList');
-            const liveSub = document.getElementById('voicePageLiveSubtitle');
-            if (liveSub) liveSub.textContent = `${speaker}: ${text}`;
-            if (!list) return;
-            const row = document.createElement('div');
-            row.className = 'vp-transcript-item';
-            row.innerHTML = `<strong>${escapeHtml(speaker)}:</strong> ${escapeHtml(text)}`;
-            list.appendChild(row);
-            list.scrollTop = list.scrollHeight;
-        },
-
-        abortRecognitionNow() {
-            if (this.silenceTimer) { clearTimeout(this.silenceTimer); this.silenceTimer = null; }
-            if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
-            if (this.recognition) {
-                try {
-                    if (typeof this.recognition.abort === 'function') this.recognition.abort();
-                    else this.recognition.stop();
-                } catch (_) {}
-            }
-        },
-
-        clearKeepAlive() {
-            if (this.keepAliveTimer) {
-                clearInterval(this.keepAliveTimer);
-                this.keepAliveTimer = null;
-            }
-        },
-
-        startKeepAlive(token) {
-            this.clearKeepAlive();
-            const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-            if (!synth) return;
-            this.keepAliveTimer = setInterval(() => {
-                if (token !== this.speechToken || !this.isAiSpeaking) {
-                    this.clearKeepAlive();
-                    return;
-                }
-                if (synth.speaking) {
-                    try {
-                        synth.pause();
-                        synth.resume();
-                    } catch (_) {}
-                }
-            }, 10000);
-        },
-
-        async startCall() {
-            if (this.isCallActive) return;
-            stopSpeakingVoice();
-            stopRecording();
-            if (window.voiceService) window.voiceService.stopContinuousMode();
-
-            const langSelect = document.getElementById('voicePageLangSelect');
-            this.langConfig = this.getLangConfig(langSelect ? langSelect.value : this.activeLanguage);
-            this.activeLanguage = this.langConfig.id;
-            this.lang = this.langConfig.sttCode;
-            this.refreshCachedVoices();
-
-            this.isCallActive = true;
-            this.isMuted = false;
-            this.isPaused = false;
-            this.isSpeaking = false;
-            this.isAiSpeaking = false;
-            this.isThinking = false;
-            this.committedTranscript = '';
-            this.fullTranscript = '';
-            this.history = [];
-
-            const muteBtn = document.getElementById('voicePageMuteBtn');
-            const muteLabel = document.getElementById('voicePageMuteLabel');
-            const muteIcon = document.getElementById('voicePageMuteIcon');
-            if (muteBtn) muteBtn.classList.remove('is-active');
-            if (muteLabel) muteLabel.textContent = 'Mute Mic';
-            if (muteIcon) muteIcon.setAttribute('data-lucide', 'mic');
-
-            const list = document.getElementById('voicePageTranscriptList');
-            const liveSub = document.getElementById('voicePageLiveSubtitle');
-            if (list) list.innerHTML = '';
-            if (liveSub) liveSub.textContent = `Listening in ${this.langConfig.label}...`;
-
-            this.callStartMs = Date.now();
-            this.updateTimerDisplay();
-            if (this.timerInterval) clearInterval(this.timerInterval);
-            this.timerInterval = setInterval(() => this.updateTimerDisplay(), 1000);
-
-            this.setStatus('listening', 'Listening...', `Listening in ${this.langConfig.label} — speak naturally anytime.`);
-            await this.startMicAnalyzer();
-            this.startRecognition();
-        },
-
-        updateTimerDisplay() {
-            const el = document.getElementById('voicePageTimer');
-            if (!el) return;
-            const totalSec = Math.max(0, Math.floor((Date.now() - this.callStartMs) / 1000));
-            const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
-            const ss = String(totalSec % 60).padStart(2, '0');
-            el.textContent = `${mm}:${ss}`;
-        },
-
-        async startMicAnalyzer() {
-            const wf = document.getElementById('voicePageWaveform');
-            const bars = wf ? wf.querySelectorAll('.vp-bar') : [];
-            const orbHalo = document.querySelector('#voicePageOrb .voice-orb-halo');
-
-            if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                try {
-                    this.mediaStream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                            echoCancellation: true,
-                            noiseSuppression: true,
-                            autoGainControl: true
-                        }
-                    });
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (AudioCtx) {
-                        this.audioCtx = new AudioCtx();
-                        const src = this.audioCtx.createMediaStreamSource(this.mediaStream);
-                        this.analyser = this.audioCtx.createAnalyser();
-                        this.analyser.fftSize = 64;
-                        src.connect(this.analyser);
-                        this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-                    }
-                } catch (_) {}
-            }
-
-            const renderFrame = () => {
-                if (!this.isCallActive) return;
-                let level = 0.08;
-                if (this.analyser && this.freqData && !this.isMuted && !this.isPaused && !this.isAiSpeaking) {
-                    this.analyser.getByteFrequencyData(this.freqData);
-                    let sum = 0;
-                    for (let i = 0; i < this.freqData.length; i++) sum += this.freqData[i];
-                    level = Math.min(1, (sum / (this.freqData.length * 140)));
-                } else if (this.isAiSpeaking) {
-                    level = 0.35 + 0.35 * Math.abs(Math.sin(Date.now() / 160));
-                }
-
-                bars.forEach((bar, i) => {
-                    const waveOffset = 0.55 + 0.45 * Math.sin(Date.now() / 180 + i * 0.6);
-                    const h = Math.round(8 + (level * waveOffset * 34));
-                    bar.style.height = `${Math.max(8, Math.min(42, h))}px`;
-                });
-                if (orbHalo) {
-                    const scale = 1 + (level * 0.16);
-                    orbHalo.style.transform = `scale(${scale.toFixed(3)})`;
-                }
-                this.rafId = requestAnimationFrame(renderFrame);
-            };
-            if (typeof requestAnimationFrame === 'function') {
-                this.rafId = requestAnimationFrame(renderFrame);
-            }
-        },
-
-        startRecognition() {
-            if (!this.isCallActive || this.isMuted || this.isPaused || this.isThinking || this.isAiSpeaking || this.isSpeaking) return;
-            const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-            if (!SpeechRec) {
-                this.setStatus('paused', 'Ready', 'Speech recognition requires Chrome, Edge, or Safari.');
-                return;
-            }
-            this.abortRecognitionNow();
-
-            const cfg = this.getLangConfig(this.activeLanguage);
-            this.langConfig = cfg;
-            this.lang = cfg.sttCode;
-
-            const rec = new SpeechRec();
-            rec.continuous = true;
-            rec.interimResults = true;
-            rec.maxAlternatives = 3;
-            rec.lang = cfg.sttCode;
-            this.fullTranscript = this.committedTranscript || '';
-
-            rec.onresult = (event) => {
-                if (!this.isCallActive || this.isMuted || this.isPaused || this.isThinking || this.isAiSpeaking) return;
-                if (this.silenceTimer) clearTimeout(this.silenceTimer);
-
-                let finalPart = '';
-                let interimPart = '';
-                for (let i = 0; i < event.results.length; i++) {
-                    const item = event.results[i];
-                    const piece = (typeof window !== 'undefined' && typeof window.pickBestRecognitionAlternative === 'function')
-                        ? window.pickBestRecognitionAlternative(item)
-                        : (item[0] ? item[0].transcript : '');
-                    if (item.isFinal) finalPart += piece + ' ';
-                    else interimPart += piece;
-                }
-
-                const merged = `${this.committedTranscript} ${finalPart} ${interimPart}`.replace(/\s+/g, ' ').trim();
-                if (!merged) return;
-
-                this.fullTranscript = merged;
-                const liveSub = document.getElementById('voicePageLiveSubtitle');
-                if (liveSub) {
-                    liveSub.textContent = `You (speaking...): ${this.fullTranscript}`;
-                }
-
-                this.silenceTimer = setTimeout(() => {
-                    const spoken = (this.fullTranscript || '').trim();
-                    if (spoken && this.isCallActive && !this.isMuted && !this.isPaused && !this.isThinking && !this.isAiSpeaking) {
-                        this.commitSpokenTurn(spoken);
-                    }
-                }, 1500);
-            };
-
-            rec.onerror = (ev) => {
-                const errCode = ev && ev.error;
-                if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-                    this.isMuted = true;
-                    const liveSub = document.getElementById('voicePageLiveSubtitle');
-                    if (liveSub) {
-                        liveSub.textContent = 'Microphone permission blocked. Please allow Microphone access in your browser site settings.';
-                    }
-                    this.setStatus('muted', 'Muted', 'Allow Microphone permission in browser settings, then unmute.');
-                    return;
-                }
-                if (errCode === 'no-speech' || errCode === 'aborted') {
-                    return;
-                }
-            };
-
-            rec.onend = () => {
-                if (this.recognition !== rec) return;
-                if (this.fullTranscript && !this.isThinking && !this.isAiSpeaking) {
-                    this.committedTranscript = this.fullTranscript;
-                }
-                if (this.isCallActive && !this.isMuted && !this.isPaused && !this.isThinking && !this.isAiSpeaking) {
-                    if (this.restartTimer) clearTimeout(this.restartTimer);
-                    this.restartTimer = setTimeout(() => {
-                        if (this.isCallActive && !this.isMuted && !this.isPaused && !this.isThinking && !this.isAiSpeaking) {
-                            try { this.startRecognition(); } catch (_) {}
-                        }
-                    }, 250);
-                }
-            };
-
-            this.recognition = rec;
-            try { rec.start(); } catch (_) {}
-        },
-
-        async commitSpokenTurn(spokenText) {
-            const cleanInput = String(spokenText || '').trim();
-            if (!cleanInput || this.isThinking || this.isAiSpeaking) return;
-            this.isThinking = true;
-            this.committedTranscript = '';
-            this.fullTranscript = '';
-            this.abortRecognitionNow();
-
-            this.appendTranscript('You', cleanInput);
-            this.history.push({ role: 'user', content: cleanInput });
-            this.setStatus('thinking', 'Thinking...', 'Preparing your spoken reply...');
-
-            const cfg = this.getLangConfig(this.activeLanguage);
-            let aiReply = '';
-            let timeoutId = null;
-            try {
-                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                if (controller) timeoutId = setTimeout(() => controller.abort(), 14000);
-                const provider = state.brainProvider || 'auto';
-                const key = (state.apiKeys && state.apiKeys[provider]) ? state.apiKeys[provider].trim() : '';
-                const res = await fetch('/api/chat', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    ...(controller ? { signal: controller.signal } : {}),
-                    body: JSON.stringify({
-                        message: cleanInput,
-                        history: this.history.slice(-6),
-                        persona: state.currentPersona || 'companion',
-                        provider: provider,
-                        apiKey: key,
-                        voice_mode: true,
-                        mode: 'voice',
-                        language: cfg.id
-                    })
-                });
-                if (timeoutId) clearTimeout(timeoutId);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && data.reply) aiReply = data.reply.trim();
-                }
-            } catch (_) {
-                if (timeoutId) clearTimeout(timeoutId);
-            }
-
-            if (!aiReply) {
-                aiReply = `I heard you say: ${cleanInput}. How would you like to continue?`;
-            }
-
-            this.isThinking = false;
-            if (!this.isCallActive) return;
-
-            this.history.push({ role: 'assistant', content: aiReply });
-            this.appendTranscript('ShiviAI', aiReply);
-            this.speakReply(aiReply);
-        },
-
-        speakReply(replyText) {
-            const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-            this.refreshCachedVoices();
-            const plain = (window.voiceService && typeof window.voiceService.cleanTextForSpeech === 'function')
-                ? window.voiceService.cleanTextForSpeech(replyText)
-                : String(replyText || '')
-                    .replace(/```[\s\S]*?```/g, ' ')
-                    .replace(/`([^`]+)`/g, '$1')
-                    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-                    .replace(/https?:\/\/\S+/g, '')
-                    .replace(/[\*#_~`>\[\]|]/g, ' ')
-                    .replace(/\s+/g, ' ')
-                    .trim();
-
-            const chunks = (typeof window !== 'undefined' && typeof window.splitTextIntoSpeechChunks === 'function')
-                ? window.splitTextIntoSpeechChunks(plain, 150)
-                : (plain ? [plain] : []);
-
-            if (!synth || chunks.length === 0) {
-                this.isAiSpeaking = false;
-                this.isSpeaking = false;
-                if (this.isCallActive && !this.isMuted && !this.isPaused) {
-                    this.setStatus('listening', 'Listening...', 'Listening to you — speak anytime.');
-                    this.startRecognition();
-                }
-                return;
-            }
-
-            // Strict turn-taking: lock isAiSpeaking & abort recognition BEFORE speaking
-            this.isAiSpeaking = true;
-            this.isSpeaking = true;
-            this.abortRecognitionNow();
-            try { synth.cancel(); } catch (_) {}
-
-            const token = ++this.speechToken;
-            const cfg = this.getLangConfig(this.activeLanguage);
-            const bestVoice = (typeof window.getBestNaturalVoice === 'function')
-                ? window.getBestNaturalVoice(synth, cfg.ttsFallbacks, this.cachedVoices)
-                : null;
-
-            this.setStatus('speaking', 'Speaking...', 'ShiviAI is replying — tap orb or Interrupt to speak.');
-            this.startKeepAlive(token);
-
-            const finishSpeechTurn = () => {
-                if (token !== this.speechToken) return;
-                this.clearKeepAlive();
-                if (this.echoDelayTimer) clearTimeout(this.echoDelayTimer);
-                // 350ms cooldown before clearing isAiSpeaking & reopening mic so echo fades out
-                this.echoDelayTimer = setTimeout(() => {
-                    if (token !== this.speechToken) return;
-                    this.isAiSpeaking = false;
-                    this.isSpeaking = false;
-                    if (!this.isCallActive || this.isMuted || this.isPaused) return;
-                    this.setStatus('listening', 'Listening...', `Listening in ${cfg.label} — speak anytime.`);
-                    this.startRecognition();
-                }, 350);
-            };
-
-            const playChunk = (idx) => {
-                if (token !== this.speechToken) return;
-                if (idx >= chunks.length) {
-                    finishSpeechTurn();
-                    return;
-                }
-                try {
-                    const utt = new SpeechSynthesisUtterance(chunks[idx]);
-                    if (bestVoice) utt.voice = bestVoice;
-                    utt.lang = cfg.sttCode;
-                    utt.rate = 1.0;
-                    utt.pitch = 1.0;
-                    const advanceChunk = () => {
-                        if (token !== this.speechToken) return;
-                        playChunk(idx + 1);
-                    };
-                    utt.onend = advanceChunk;
-                    utt.onerror = () => {
-                        if (token !== this.speechToken) return;
-                        finishSpeechTurn();
-                    };
-                    synth.speak(utt);
-                } catch (_) {
-                    finishSpeechTurn();
-                }
-            };
-
-            playChunk(0);
-        },
-
-        interruptSpeech() {
-            this.speechToken++;
-            this.clearKeepAlive();
-            if (this.echoDelayTimer) { clearTimeout(this.echoDelayTimer); this.echoDelayTimer = null; }
-            if (typeof window !== 'undefined' && window.speechSynthesis) {
-                try { window.speechSynthesis.cancel(); } catch (_) {}
-            }
-            this.isAiSpeaking = false;
-            this.isSpeaking = false;
-            this.isThinking = false;
-            this.committedTranscript = '';
-            this.fullTranscript = '';
-            if (this.isCallActive && !this.isMuted && !this.isPaused) {
-                this.setStatus('listening', 'Listening...', 'Interrupted — listening to you now.');
-                this.startRecognition();
-            }
-        },
-
-        toggleMute() {
-            this.isMuted = !this.isMuted;
-            const btn = document.getElementById('voicePageMuteBtn');
-            const label = document.getElementById('voicePageMuteLabel');
-            const icon = document.getElementById('voicePageMuteIcon');
-            if (btn) btn.classList.toggle('is-active', this.isMuted);
-            if (label) label.textContent = this.isMuted ? 'Unmute Mic' : 'Mute Mic';
-            if (icon) icon.setAttribute('data-lucide', this.isMuted ? 'mic-off' : 'mic');
-            if (window.lucide) lucide.createIcons();
-
-            if (this.isMuted) {
-                this.abortRecognitionNow();
-                this.setStatus('muted', 'Muted', 'Microphone muted — click Unmute Mic to talk.');
-            } else if (!this.isPaused && !this.isAiSpeaking && !this.isThinking) {
-                this.setStatus('listening', 'Listening...', `Listening in ${this.langConfig.label} — speak naturally.`);
-                this.startRecognition();
-            }
-        },
-
-        togglePause() {
-            this.isPaused = !this.isPaused;
-            const btn = document.getElementById('voicePagePauseBtn');
-            const label = document.getElementById('voicePagePauseLabel');
-            const icon = document.getElementById('voicePagePauseIcon');
-            if (btn) btn.classList.toggle('is-active', this.isPaused);
-            if (label) label.textContent = this.isPaused ? 'Resume Call' : 'Pause Call';
-            if (icon) icon.setAttribute('data-lucide', this.isPaused ? 'play' : 'pause');
-            if (window.lucide) lucide.createIcons();
-
-            if (this.isPaused) {
-                this.speechToken++;
-                this.clearKeepAlive();
-                if (this.echoDelayTimer) { clearTimeout(this.echoDelayTimer); this.echoDelayTimer = null; }
-                this.abortRecognitionNow();
-                if (typeof window !== 'undefined' && window.speechSynthesis) {
-                    try { window.speechSynthesis.cancel(); } catch (_) {}
-                }
-                this.isAiSpeaking = false;
-                this.isSpeaking = false;
-                this.setStatus('paused', 'Paused', 'Call paused — tap Resume Call to continue.');
-            } else if (!this.isMuted) {
-                this.setStatus('listening', 'Listening...', `Call resumed in ${this.langConfig.label}.`);
-                this.startRecognition();
-            }
-        },
-
-        setLanguage(langOrKey) {
-            const cfg = this.getLangConfig(langOrKey);
-            this.langConfig = cfg;
-            this.activeLanguage = cfg.id;
-            this.lang = cfg.sttCode;
-
-            const langSelect = document.getElementById('voicePageLangSelect');
-            if (langSelect && langSelect.value !== cfg.id) {
-                langSelect.value = cfg.id;
-            }
-            if (window.voiceService && typeof window.voiceService.setLanguage === 'function') {
-                window.voiceService.setLanguage(cfg.id);
-            }
-
-            // Immediately cancel current recognition & restart smoothly with new STT code
-            this.committedTranscript = '';
-            this.fullTranscript = '';
-            this.abortRecognitionNow();
-            if (this.isCallActive && !this.isMuted && !this.isPaused && !this.isAiSpeaking && !this.isThinking) {
-                this.setStatus('listening', 'Listening...', `Listening in ${cfg.label} — speak naturally.`);
-                this.startRecognition();
-            }
-            showToast(`Voice language: ${cfg.label}`, 'globe');
-        },
-
-        toggleLanguage() {
-            const order = ['English', 'Hinglish', 'Hindi', 'Marathi', 'Bengali', 'Tamil'];
-            const idx = order.indexOf(this.activeLanguage);
-            const nextKey = order[(idx + 1) % order.length];
-            this.setLanguage(nextKey);
-        },
-
-        stopCall(returnToChat = true) {
-            this.speechToken++;
-            this.isCallActive = false;
-            this.isMuted = false;
-            this.isPaused = false;
-            this.isSpeaking = false;
-            this.isAiSpeaking = false;
-            this.isThinking = false;
-            this.committedTranscript = '';
-            this.fullTranscript = '';
-            this.clearKeepAlive();
-            if (this.silenceTimer) { clearTimeout(this.silenceTimer); this.silenceTimer = null; }
-            if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
-            if (this.echoDelayTimer) { clearTimeout(this.echoDelayTimer); this.echoDelayTimer = null; }
-            if (this.timerInterval) { clearInterval(this.timerInterval); this.timerInterval = null; }
-            if (this.rafId && typeof cancelAnimationFrame === 'function') {
-                cancelAnimationFrame(this.rafId);
-                this.rafId = null;
-            }
-            this.abortRecognitionNow();
-            this.recognition = null;
-            if (typeof window !== 'undefined' && window.speechSynthesis) {
-                try { window.speechSynthesis.cancel(); } catch (_) {}
-            }
-            if (this.mediaStream) {
-                try { this.mediaStream.getTracks().forEach(t => t.stop()); } catch (_) {}
-                this.mediaStream = null;
-            }
-            if (this.audioCtx) {
-                try { this.audioCtx.close(); } catch (_) {}
-                this.audioCtx = null;
-            }
-            if (returnToChat && state.activeWorkspaceView === 'voice') {
-                switchWorkspaceView('chat');
-            }
-        }
-    };
-
     if (typeof window !== 'undefined') {
         window.StudyTutorPage = StudyTutorPage;
-        window.LiveVoicePage = LiveVoicePage;
     }
 
     // ==========================================
@@ -11349,16 +9743,7 @@ NEVER use markdown formatting, markdown headers (#), bullet points, tables, aste
             // Mount event listeners first so UI is immediately responsive
             initEventListeners();
             StudyTutorPage.init();
-            LiveVoicePage.init();
             handleInputChange();
-
-            // Sync with Real-Time Voice Service
-            if (window.voiceService) {
-                window.voiceService.subscribe((vState) => {
-                    updateSpeakingIndicatorUI(vState.isSpeaking, vState.currentlySpeakingMsgId);
-                    updateVoiceIcon();
-                });
-            }
 
             // Restore user authentication session & saved application state
             await Auth.checkSession();

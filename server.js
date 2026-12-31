@@ -1997,7 +1997,7 @@ function executeSmartBuiltinEngine(query, persona = 'companion', knowledgeContex
         /^(hi|hello|hey|greetings|hola|namaste|sup|yo)\b/i.test(lower) ||
         /\b(who are you|what are you|what is your name|what is shivi ?ai|who is shivi ?ai|what can you do|introduce yourself|tell me about yourself|your capabilities)\b/i.test(lower)
     ) {
-        return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft crisp writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam notes.\n- **Code & Architecture** — Write, debug, and refactor code in Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and multi-slide PowerPoint decks directly here.\n- **Live Voice Mode** — Have real-time hands-free voice conversations anytime.\n\nWhat would you like to explore today?`;
+        return `${prefix}Hey there! 👋 I'm **ShiviAI**, your intelligent AI companion and creative workspace assistant.\n\nI'm here to help make your learning, coding, and creative work effortless.\n\n### What I Can Help You With\n- **Natural Q&A & Brainstorming** — Ask questions, explore ideas, or draft crisp writing.\n- **Study & Exam Tutor** — Step-by-step explanations, intuitive analogies, and exam notes.\n- **Code & Architecture** — Write, debug, and refactor code in Python, JavaScript, C++, SQL, and more.\n- **Images & Presentations** — Generate AI artwork and multi-slide PowerPoint decks directly here.\n\nWhat would you like to explore today?`;
     }
 
     // 3. Programming & Code Request Handling
@@ -2951,21 +2951,28 @@ if (req.method === 'POST' && pathname === '/api/study/material') {
 // API: CHAT ENGINE (POST /api/chat)
 // ----------------------------------------------------
 if (req.method === 'POST' && pathname === '/api/chat') {
+        let userMessage = '';
+        let persona = 'companion';
+        let knowledgeContext = '';
+        let userEmail = '';
+        let userId = 'guest';
+        let conversationId = null;
+        let liveWebContext = '';
         try {
             ENV = loadEnv();
             const body = await parseJsonBody(req);
-            let userMessage = (body.message || '').trim();
+            userMessage = (body.message || '').trim();
             const history = Array.isArray(body.history) ? body.history : [];
             const attachments = Array.isArray(body.attachments) ? body.attachments : [];
             let provider = body.provider || ENV.DEFAULT_PROVIDER || 'auto';
-            const persona = body.persona || 'companion';
-            const knowledgeContext = body.knowledgeContext || '';
+            persona = body.persona || 'companion';
+            knowledgeContext = body.knowledgeContext || '';
 
             // Extract user credentials and conversation session ID
             const authUser = getAuthenticatedUser(req);
-            const userEmail = (authUser && authUser.email) || body.userEmail || body.email || (body.userId && body.userId.includes('@') ? body.userId : '') || '';
-            const userId = (authUser && authUser.sub) || body.userId || userEmail || 'guest';
-            let conversationId = body.conversationId || body.sessionId || null;
+            userEmail = (authUser && authUser.email) || body.userEmail || body.email || (body.userId && body.userId.includes('@') ? body.userId : '') || '';
+            userId = (authUser && authUser.sub) || body.userId || userEmail || 'guest';
+            conversationId = body.conversationId || body.sessionId || null;
 
             // Process and inject attached files into context if not already present
             if (attachments.length > 0 && !userMessage.includes('[USER ATTACHED DOCUMENTS]')) {
@@ -3216,15 +3223,11 @@ ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or H
                 speed: `${baseShiviPersona} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark.`
             };
 
-            const isVoiceMode = Boolean(body.voice_mode || (body.mode && String(body.mode).toLowerCase() === 'voice'));
-            let systemPrompt = (!isVoiceMode && (persona === 'study' || ACADEMIC_INTENT_REGEX.test(cleanUserMsg)))
+            let systemPrompt = (persona === 'study' || ACADEMIC_INTENT_REGEX.test(userMessage))
                 ? `${baseShiviPersona}\n\n${STUDY_TUTOR_PROMPT}`
                 : (personaPrompts[persona] || personaPrompts.companion);
             if (body.systemPrompt) {
                 systemPrompt += `\nGlobal Custom Instructions: ${body.systemPrompt}`;
-            }
-            if (isVoiceMode) {
-                systemPrompt += `\n[LIVE CALL VOICE MODE]: You are conversing in real-time on a phone voice call. Keep answers natural, clear, and concise (2 to 3 spoken sentences) unless asked for details. Absolutely do NOT output markdown tables, markdown headers (#), bullet lists, asterisks, or code blocks.`;
             }
             if (knowledgeContext) {
                 systemPrompt += `\n\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeContext}\n(Use any helpful facts silently and naturally in your response when applicable. NEVER quote raw '[Knowledge: ...]' labels, NEVER say 'Retrieved from Shivi Brain Memory', and NEVER ask the user to modify or query Brain records.)`;
@@ -3238,7 +3241,6 @@ ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or H
             // patterns (news, scores, prices, weather, current events).
             // ============================================================
             let webSearchTriggered = false;
-            let liveWebContext = '';
             if (shouldSearchWeb(userMessage)) {
                 try {
                     const webContext = await getRealTimeWebContext(userMessage);
@@ -3510,75 +3512,6 @@ ADAPTIVE LANGUAGE: Match the student's language seamlessly (English, Hindi, or H
             return sendJson(res, 500, {
                 success: false,
                 error: err.message || 'Failed to generate presentation deck.'
-            });
-        }
-    }
-
-    // ----------------------------------------------------
-    // API: NEURAL TEXT-TO-SPEECH (POST /api/tts)
-    // ----------------------------------------------------
-    if (req.method === 'POST' && pathname === '/api/tts') {
-        try {
-            ENV = loadEnv();
-            const body = await parseJsonBody(req);
-            const text = (body.text || '').trim();
-            const voice = (body.voice || 'nova').replace(/^neural_/, ''); // nova, shimmer, alloy, echo, fable, onyx
-            const model = body.model || 'tts-1';
-            const apiKey = (body.apiKey || '').trim() || (ENV.OPENAI_API_KEY || '').trim();
-
-            if (!text) {
-                return sendJson(res, 400, { success: false, error: 'Text parameter is required for TTS.' });
-            }
-
-            // Attempt OpenAI High-Fidelity Audio API if key is present
-            if (apiKey) {
-                try {
-                    const ttsRes = await fetch('https://api.openai.com/v1/audio/speech', {
-                        method: 'POST',
-                        headers: {
-                            'Authorization': `Bearer ${apiKey}`,
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            model: model,
-                            input: text.slice(0, 4096),
-                            voice: voice,
-                            speed: body.speed || 1.02
-                        })
-                    });
-
-                    if (ttsRes.ok) {
-                        const audioBuffer = await ttsRes.arrayBuffer();
-                        res.writeHead(200, {
-                            'Content-Type': 'audio/mpeg',
-                            'Content-Length': audioBuffer.byteLength,
-                            'Cache-Control': 'public, max-age=86400',
-                            'Access-Control-Allow-Origin': '*'
-                        });
-                        res.end(Buffer.from(audioBuffer));
-                        return;
-                    }
-
-                    const errData = await ttsRes.json().catch(() => ({}));
-                    console.warn('[TTS] OpenAI Speech notice:', errData.error ? errData.error.message : ttsRes.status);
-                } catch (cloudErr) {
-                    console.warn('[TTS] Cloud connection notice:', cloudErr.message);
-                }
-            }
-
-            // Signal seamless fallback to client Pipeline A (Browser Neural Engine)
-            return sendJson(res, 200, {
-                success: false,
-                fallback: true,
-                message: 'Fallback to Pipeline A: High-Definition Natural Browser Voice'
-            });
-
-        } catch (err) {
-            console.error('[API Error /api/tts]:', err.message);
-            return sendJson(res, 200, {
-                success: false,
-                fallback: true,
-                error: err.message
             });
         }
     }

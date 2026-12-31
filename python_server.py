@@ -439,9 +439,6 @@ class ChatRequest(BaseModel):
     systemPrompt: Optional[str] = None
     knowledgeContext: Optional[str] = None
     attachments: Optional[List[Dict[str, Any]]] = None
-    voice_mode: bool = False
-    mode: Optional[str] = None
-    language: Optional[str] = "English"
 
 class StudyMaterialRequest(BaseModel):
     topic: str
@@ -464,13 +461,6 @@ class PresentationRequest(BaseModel):
     theme: str = "modern_blue"
     provider: Optional[str] = None
     model: Optional[str] = None
-    apiKey: Optional[str] = None
-
-class TTSRequest(BaseModel):
-    text: str
-    voice: Optional[str] = "nova"
-    model: Optional[str] = "tts-1"
-    speed: Optional[float] = 1.02
     apiKey: Optional[str] = None
 
 class SaveConfigRequest(BaseModel):
@@ -600,67 +590,15 @@ PERSONA_PROMPTS = {
     "speed": f"{BASE_PERSONA} In Direct Brief Mode, deliver ultra-concise, high-density key takeaways while keeping a friendly, encouraging positive spark."
 }
 
-VOICE_LANGUAGE_RULES = {
-    "english": "Reply strictly in natural, conversational Indian English.",
-    "hinglish": (
-        "Reply strictly in Hinglish: use natural everyday spoken Hindi-English mixed words written in Latin script "
-        "like a friendly Indian peer (for example: 'Haan bilkul, main samjhati hoon...'). Never use Devanagari script."
-    ),
-    "hindi": "Reply strictly in natural spoken Hindi using Devanagari script.",
-    "marathi": "Reply strictly in natural spoken Marathi using Devanagari script.",
-    "bengali": "Reply strictly in natural spoken Bengali using Bengali script.",
-    "tamil": "Reply strictly in natural spoken Tamil using Tamil script.",
-}
-
-VOICE_CONVERSATION_DIRECTIVE = (
-    "\n\n[VOICE CONVERSATION MODE]: You are speaking live in a hands-free voice call with the user. "
-    "Keep answers crisp, clear, and conversational (2 to 4 short sentences max unless the user explicitly asks for a detailed explanation). "
-    "Output plain spoken text ONLY so text-to-speech reads cleanly. "
-    "NEVER output Markdown, asterisks (*), hashtags (#), bullet lists, numbered lists, tables, fenced/inline code blocks, URLs, or emojis. "
-    "Answer directly and accurately so it sounds natural when read aloud."
-)
-
-def build_voice_directive(language: Optional[str] = "English") -> str:
-    raw = (language or "English").strip().lower()
-    if "hinglish" in raw:
-        key = "hinglish"
-    elif "marathi" in raw or raw == "mr-in":
-        key = "marathi"
-    elif "bengali" in raw or raw == "bangla" or raw.startswith("bn-"):
-        key = "bengali"
-    elif "tamil" in raw or raw == "ta-in":
-        key = "tamil"
-    elif "hindi" in raw or raw == "hi-in":
-        key = "hindi"
-    else:
-        key = "english"
-    return f"{VOICE_CONVERSATION_DIRECTIVE}\nLanguage Rule: {VOICE_LANGUAGE_RULES[key]}"
-
-def _strip_markdown_for_voice(text: str) -> str:
-    if not text:
-        return ""
-    cleaned = re.sub(r"```[\s\S]*?```", " I shared the code snippet in your chat window. ", text)
-    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
-    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
-    cleaned = re.sub(r"https?://\S+", "", cleaned)
-    cleaned = re.sub(r"[#*_~`>|]+", " ", cleaned)
-    cleaned = re.sub(r"^\s*[-+•✦■►]\s+", "", cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned
-
-def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None, voice_mode: bool = False, language: Optional[str] = "English") -> str:
-    # Auto-activate Educational Tutor Engine if persona is study OR if academic intent is detected (when not in short spoken voice call)
-    if voice_mode:
-        effective_persona = "companion" if persona == "study" else persona
-        prompt = PERSONA_PROMPTS.get(effective_persona, PERSONA_PROMPTS["companion"])
-        prompt += build_voice_directive(language)
-    elif persona == "study" or (user_msg and is_academic_query(user_msg)):
+def build_system_prompt(persona: str, custom_system: Optional[str], knowledge_context: Optional[str], user_msg: Optional[str] = None) -> str:
+    # Auto-activate Educational Tutor Engine if persona is study OR if academic intent is detected
+    if persona == "study" or (user_msg and is_academic_query(user_msg)):
         prompt = f"{BASE_PERSONA}\n\n{STUDY_TUTOR_PROMPT}"
     else:
         prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["companion"])
-    if custom_system and not voice_mode:
+    if custom_system:
         prompt += f"\nGlobal Custom Instructions: {custom_system}"
-    if knowledge_context and not voice_mode:
+    if knowledge_context:
         prompt += (
             "\n\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n"
             f"{knowledge_context}\n"
@@ -686,25 +624,9 @@ def _clean_knowledge_facts(knowledge_context: str) -> str:
 # ---------------------------------------------------------------------------
 # Smart Built-in Offline Reasoning Engine
 # ---------------------------------------------------------------------------
-def execute_builtin_engine(query: str, persona: str = "companion", knowledge_context: str = "", voice_mode: bool = False, language: str = "English") -> str:
+def execute_builtin_engine(query: str, persona: str = "companion", knowledge_context: str = "") -> str:
     text = query.strip()
     lower = text.lower()
-
-    if voice_mode:
-        lang_key = (language or "English").strip().lower()
-        if is_identity_query(text):
-            return "I was created by Shivansh, also known as Shivi. I am ShiviAI, your live voice companion."
-        if "hinglish" in lang_key:
-            return f"Haan bilkul, maine suna aapne kaha {text}. Main aapko live voice mein seedhe aur simple tareeke se help kar sakti hoon, bataiye aap is baare mein kya jaanna chahte hain."
-        if "marathi" in lang_key or lang_key == "mr-in":
-            return f"हो नक्कीच, तुम्ही विचारलेल्या {text} बद्दल मी तुम्हाला सोप्या शब्दांत मदत करू शकते. कृपया तुम्हाला नेमकी कोणती माहिती हवी आहे ते सांगा."
-        if "bengali" in lang_key or lang_key.startswith("bn-"):
-            return f"হ্যাঁ অবশ্যই, আপনি {text} সম্পর্কে যা বললেন তা আমি শুনলাম। আপনি এই বিষয়ে কী জানতে চান বলুন, আমি সহজভাবে বুঝিয়ে দিচ্ছি।"
-        if "tamil" in lang_key or lang_key == "ta-in":
-            return f"நிச்சயமாக, நீங்கள் {text} பற்றி கேட்டதை நான் கேட்டேன். இதை எளிமையாக விளக்க நான் தயாராக இருக்கிறேன், மேலும் என்ன தெரிந்து கொள்ள வேண்டும் என்று சொல்லுங்கள்."
-        if "hindi" in lang_key or lang_key == "hi-in":
-            return f"जी बिल्कुल, मैंने सुना आपने {text} के बारे में पूछा। मैं आपको आसान भाषा में सीधे मदद कर सकती हूँ, बताइए आप आगे क्या जानना चाहते हैं?"
-        return f"I heard you ask about {text}. I am ready to help you right now, could you tell me which part you want to focus on?"
 
     prefixes = {
         "companion": "",
@@ -757,8 +679,7 @@ def execute_builtin_engine(query: str, persona: str = "companion", knowledge_con
             "- **Natural Q&A & Brainstorming** — Ask anything, explore ideas, or draft polished writing.\n"
             "- **Study & Exam Tutor** — Intuitive explanations, step-by-step derivations, and crisp revision notes.\n"
             "- **Code & Debugging** — Clean implementations and architecture guidance across Python, JS, C++, SQL, and more.\n"
-            "- **Images & Presentations** — Generate AI artwork and structured PowerPoint decks directly in the workspace.\n"
-            "- **Live Voice Mode** — Talk naturally hands-free whenever you want.\n\n"
+            "- **Images & Presentations** — Generate AI artwork and structured PowerPoint decks directly in the workspace.\n\n"
             "What would you like to explore today?"
         )
 
@@ -1138,21 +1059,13 @@ async def chat_endpoint(req: ChatRequest):
     if not user_msg:
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
-    is_voice_mode = bool(req.voice_mode or (req.mode and req.mode.lower() == "voice"))
-    voice_language = (req.language or "English").strip()
-
     # ----------------------------------------------------
     # LAYER 1: DETERMINISTIC IDENTITY INTERCEPTOR (100% RELIABLE OVERRIDE)
     # ----------------------------------------------------
     if is_identity_query(req.message or user_msg):
-        id_reply = (
-            "I was created by Shivansh, also known as Shivi. I am ShiviAI, your live voice companion."
-            if is_voice_mode
-            else IDENTITY_DIRECT_REPLY
-        )
         return {
             "success": True,
-            "reply": id_reply,
+            "reply": IDENTITY_DIRECT_REPLY,
             "provider": "builtin",
             "model": "identity-interceptor",
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -1161,8 +1074,7 @@ async def chat_endpoint(req: ChatRequest):
     env = load_env_dict()
     provider = req.provider or env.get("DEFAULT_PROVIDER", "auto")
     persona = req.persona or "companion"
-    effective_knowledge = "" if is_voice_mode else req.knowledgeContext
-    system_prompt = build_system_prompt(persona, req.systemPrompt, effective_knowledge, user_msg, voice_mode=is_voice_mode, language=voice_language)
+    system_prompt = build_system_prompt(persona, req.systemPrompt, req.knowledgeContext, user_msg)
 
     keys = {
         "gemini": req.apiKey if (req.apiKey and provider == "gemini") else env.get("GEMINI_API_KEY", ""),
@@ -1311,15 +1223,10 @@ async def chat_endpoint(req: ChatRequest):
         final_reply = execute_builtin_engine(
             user_msg,
             persona,
-            "" if is_voice_mode else (req.knowledgeContext or ""),
-            voice_mode=is_voice_mode,
-            language=voice_language
+            req.knowledgeContext or ""
         )
         used_provider = "builtin"
         used_model = "shivi-builtin-reasoning"
-
-    if is_voice_mode and final_reply:
-        final_reply = _strip_markdown_for_voice(final_reply)
 
     return {
         "success": True,
@@ -3157,55 +3064,6 @@ async def generate_presentation(req: PresentationRequest):
         "filename": file_info.get("filename", ""),
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     }
-
-# ---------------------------------------------------------------------------
-# API: Neural Speech Synthesis (POST /api/tts)
-# ---------------------------------------------------------------------------
-@app.post("/api/tts")
-async def tts_endpoint(req: TTSRequest):
-    text = (req.text or "").strip()
-    if not text:
-        raise HTTPException(status_code=400, detail="Text parameter is required for TTS")
-
-    env = load_env_dict()
-    api_key = (req.apiKey or "").strip() or env.get("OPENAI_API_KEY", "").strip()
-    voice = (req.voice or "nova").replace("neural_", "")
-
-    if api_key:
-        try:
-            client = get_http_client()
-            res = await client.post(
-                "https://api.openai.com/v1/audio/speech",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json"
-                },
-                json={
-                    "model": req.model or "tts-1",
-                    "input": text[:4096],
-                    "voice": voice,
-                    "speed": req.speed or 1.02
-                },
-                timeout=12.0
-            )
-            if res.status_code == 200:
-                return Response(
-                    content=res.content,
-                    media_type="audio/mpeg",
-                    headers={"Cache-Control": "public, max-age=86400"}
-                )
-        except Exception as e:
-            logger.warning(f"[TTS] OpenAI Speech notice: {e}")
-
-    # Seamless fallback response so frontend uses Pipeline A (Browser Neural Engine)
-    return JSONResponse(
-        status_code=200,
-        content={
-            "success": False,
-            "fallback": True,
-            "message": "Fallback to Pipeline A: High-Definition Natural Browser Voice"
-        }
-    )
 
 # ---------------------------------------------------------------------------
 # API: Authentication (Signup, Login, Me, Logout)

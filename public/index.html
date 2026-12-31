@@ -186,10 +186,6 @@
                         title="Dedicated Study &amp; Exam Tutor Reading Page">
                         <span>📚 Study Tutor</span>
                     </button>
-                    <button type="button" class="workspace-tab-btn" id="viewTabVoice" data-view="voice"
-                        title="Dedicated Live Calling &amp; Voice Assistant">
-                        <span>📞 Live Voice</span>
-                    </button>
                     <button type="button" class="workspace-tab-btn" id="viewTabImage" data-view="image"
                         title="Dedicated Visual Sandbox">
                         <span>🎨 Images</span>
@@ -203,16 +199,6 @@
 
                 <!-- 3. RIGHT: User profile pill aligned on far right -->
                 <div class="header-right">
-                    <!-- Speaking Audio Indicator (visible only when speaking) -->
-                    <button class="icon-btn speaking-stop-btn" id="stopSpeakingBtn" title="Stop Voice Playback"
-                        style="display: none;">
-                        <span class="audio-waves">
-                            <span></span><span></span><span></span><span></span>
-                        </span>
-                        <span class="speaking-btn-text">Stop</span>
-                        <i data-lucide="square"></i>
-                    </button>
-
                     <!-- User Profile Avatar Button & Compact Popover -->
                     <div class="user-profile-dropdown-wrapper" id="userProfileWrapper">
                         <button type="button" class="user-profile-pill profile-avatar-btn relative cursor-pointer"
@@ -232,12 +218,6 @@
                             <div class="user-popover-divider"></div>
 
                             <!-- Tools & Toggles (Streamlined into compact popover) -->
-                            <button type="button" class="user-popover-item" id="popoverLiveVoiceBtn"
-                                title="Continuous Hands-Free Voice Mode">
-                                <i data-lucide="radio"></i>
-                                <span>Live Voice Mode</span>
-                                <span class="custom-badge-pill live-badge">LIVE</span>
-                            </button>
                             <button type="button" class="user-popover-item" id="openBrainBtnHeader"
                                 title="Brain Knowledge & API Hub">
                                 <i data-lucide="brain"></i>
@@ -248,11 +228,6 @@
                                 title="Split-Screen Canvas Studio">
                                 <i data-lucide="layout-panel-right"></i>
                                 <span>Canvas Studio</span>
-                            </button>
-                            <button type="button" class="user-popover-item" id="voiceToggleBtn"
-                                title="Toggle Voice Read Aloud">
-                                <i data-lucide="volume-2" id="voiceIcon"></i>
-                                <span>Voice Read Aloud</span>
                             </button>
                             <button type="button" class="user-popover-item" id="sfxToggleBtn"
                                 title="Toggle UI Sound Effects">
@@ -383,25 +358,6 @@
                         </div>
                     </div>
 
-                    <!-- Floating Speaking Indicator (Active when Shivi is reading aloud) -->
-                    <div class="floating-speaking-indicator" id="floatingSpeakingIndicator" style="display: none;">
-                        <div class="speaking-wave-visualizer">
-                            <span class="wave-bar"></span>
-                            <span class="wave-bar"></span>
-                            <span class="wave-bar"></span>
-                            <span class="wave-bar"></span>
-                            <span class="wave-bar"></span>
-                        </div>
-                        <div class="speaking-indicator-info">
-                            <span class="speaking-indicator-title">Shivi is reading aloud</span>
-                            <span class="speaking-indicator-subtitle">Click Mute to halt audio</span>
-                        </div>
-                        <button type="button" class="speaking-mute-btn" id="floatingMuteBtn" title="Stop & Mute Voice">
-                            <i data-lucide="volume-x"></i>
-                            <span>Mute</span>
-                        </button>
-                    </div>
-
                     <!-- Action Pills (Above Input) -->
                     <div class="suggestions-bar" id="suggestionsBar">
                         <button type="button" class="action-pill-btn" id="actionPillPpt" title="Create a presentation">
@@ -456,13 +412,6 @@
                                                 <span class="menu-item-desc">High-res artwork & concepts</span>
                                             </div>
                                         </button>
-                                        <button type="button" class="action-menu-item" id="menuActionLiveVoice">
-                                            <span class="menu-item-emoji">🎙️</span>
-                                            <div class="menu-item-text">
-                                                <span class="menu-item-title">Live Voice Conversation</span>
-                                                <span class="menu-item-desc">Hands-free two-way voice mode</span>
-                                            </div>
-                                        </button>
                                         <button type="button" class="action-menu-item" id="menuActionAttach"
                                             style="display: none;">
                                             <span class="menu-item-emoji">📎</span>
@@ -485,20 +434,6 @@
                                 <textarea id="userInput" class="chat-textarea" rows="1"
                                     placeholder="Message Shivi or type /ppt <topic>... (Shift+Enter for newline)"
                                     autocomplete="off" spellcheck="false"></textarea>
-
-                                <!-- Voice Input / Mic Button -->
-                                <button type="button" class="dock-btn voice-btn" id="micBtn"
-                                    title="Speak to Shivi (Voice Input)">
-                                    <i data-lucide="mic" id="micIcon"></i>
-                                    <div class="mic-wave" id="micWave"></div>
-                                </button>
-
-                                <!-- Live Continuous Voice Mode Button (Gemini / ChatGPT Style) -->
-                                <button type="button" class="dock-btn live-voice-btn" id="startLiveVoiceBtn"
-                                    title="Live Continuous Voice Conversation (Hands-Free)">
-                                    <span class="live-voice-glow-ring"></span>
-                                    <i data-lucide="audio-waveform" id="liveVoiceIcon"></i>
-                                </button>
 
                                 <!-- Send Button -->
                                 <button type="submit" class="dock-btn send-btn" id="sendBtn" title="Send Message"
@@ -898,9 +833,6 @@
                         <button type="button" class="study-bar-btn" id="studyQuizBtn">
                             <span>🎯 Practice 5-Question Quiz</span>
                         </button>
-                        <button type="button" class="study-bar-btn" id="studyListenBtn">
-                            <span id="studyListenLabel">🔊 Listen to Notes (Audio Reader)</span>
-                        </button>
                         <button type="button" class="study-bar-btn" id="studySaveMdBtn" title="Download Markdown Notes">
                             <span>⬇️ Save (.md)</span>
                         </button>
@@ -909,85 +841,6 @@
                         </button>
                         <button type="button" class="study-bar-btn study-bar-primary" id="studyDoubtBtn">
                             <span>💬 Ask Doubt on This Topic</span>
-                        </button>
-                    </footer>
-                </section>
-
-                <!-- ==========================================
-                     TAB 5: 📞 DEDICATED LIVE CALLING / VOICE ASSISTANT PAGE
-                     ========================================== -->
-                <section class="workspace-view voice-page-shell" id="workspaceViewVoice" style="display: none;"
-                    aria-label="Live Voice Calling Assistant">
-                    <!-- Call Status Header -->
-                    <header class="voice-page-header" id="voicePageHeader">
-                        <div class="voice-page-brand">
-                            <span class="live-dot-beacon"></span>
-                            <h3>ShiviAI Live Voice</h3>
-                            <span class="voice-page-timer" id="voicePageTimer">00:00</span>
-                        </div>
-                        <div class="voice-page-status-group">
-                            <span class="voice-page-status-badge status-listening" id="voicePageStatusBadge">Ready</span>
-                        </div>
-                    </header>
-
-                    <!-- Central Animated Voice Orb & Real-Time Waveform -->
-                    <main class="voice-page-stage">
-                        <p class="voice-page-hint" id="voicePageHint">
-                            Speak naturally — ShiviAI listens hands-free and replies immediately.
-                        </p>
-
-                        <button type="button" class="voice-page-orb state-listening" id="voicePageOrb"
-                            title="Tap orb to interrupt or barge in" aria-label="Voice Assistant Orb">
-                            <span class="voice-orb-halo"></span>
-                            <span class="voice-orb-surface">
-                                <i data-lucide="mic" id="voicePageOrbIcon"></i>
-                            </span>
-                        </button>
-
-                        <div class="voice-page-waveform" id="voicePageWaveform" aria-hidden="true">
-                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
-                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
-                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
-                            <span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span><span class="vp-bar"></span>
-                        </div>
-
-                        <!-- Live Subtitles / Scrollable Call Transcript Box -->
-                        <div class="voice-page-transcript-card" id="voicePageTranscriptBox">
-                            <div class="voice-page-transcript-list" id="voicePageTranscriptList"></div>
-                            <div class="voice-page-live-subtitle" id="voicePageLiveSubtitle">
-                                Initializing microphone and voice loop...
-                            </div>
-                        </div>
-                    </main>
-
-                    <!-- Call Control Dock at Bottom -->
-                    <footer class="voice-page-dock" id="voicePageDock">
-                        <button type="button" class="voice-call-ctrl-btn" id="voicePageMuteBtn" title="Mute or Unmute Mic">
-                            <i data-lucide="mic" id="voicePageMuteIcon"></i>
-                            <span id="voicePageMuteLabel">Mute Mic</span>
-                        </button>
-                        <button type="button" class="voice-call-ctrl-btn" id="voicePagePauseBtn" title="Pause or Resume Call">
-                            <i data-lucide="pause" id="voicePagePauseIcon"></i>
-                            <span id="voicePagePauseLabel">Pause Call</span>
-                        </button>
-                        <button type="button" class="voice-call-ctrl-btn" id="voicePageInterruptBtn" title="Interrupt ShiviAI">
-                            <i data-lucide="hand"></i>
-                            <span>Interrupt</span>
-                        </button>
-                        <div class="voice-page-lang-picker" title="Select Voice Language">
-                            <i data-lucide="globe"></i>
-                            <select id="voicePageLangSelect" class="voice-page-lang-select" aria-label="Voice Language">
-                                <option value="English" selected>English (IN)</option>
-                                <option value="Hinglish">Hinglish</option>
-                                <option value="Hindi">Hindi (हिन्दी)</option>
-                                <option value="Marathi">Marathi (मराठी)</option>
-                                <option value="Bengali">Bengali (বাংলা)</option>
-                                <option value="Tamil">Tamil (தமிழ்)</option>
-                            </select>
-                        </div>
-                        <button type="button" class="voice-call-ctrl-btn voice-end-call-btn" id="voicePageEndBtn" title="End Call and Return to Chat">
-                            <i data-lucide="phone-off"></i>
-                            <span>End Call</span>
                         </button>
                     </footer>
                 </section>
@@ -1643,12 +1496,7 @@
                 </div>
 
                 <div class="setting-group">
-                    <label class="setting-title">Voice & Audio Settings</label>
-                    <div class="slider-row">
-                        <span>Speech Rate: <span id="speechRateVal">1.0x</span></span>
-                        <input type="range" id="speechRateSlider" min="0.7" max="1.5" step="0.1" value="1.0"
-                            class="custom-slider">
-                    </div>
+                    <label class="setting-title">Audio Settings</label>
                     <div class="slider-row">
                         <span>UI Sound Effects Volume</span>
                         <input type="range" id="sfxVolumeSlider" min="0" max="1" step="0.1" value="0.5"
@@ -2725,145 +2573,6 @@
         </div>
     </div>
 
-    <!-- ================================================================= -->
-    <!-- GEMINI / CHATGPT STYLE LIVE CONTINUOUS VOICE CONVERSATION OVERLAY -->
-    <!-- ================================================================= -->
-    <div class="voice-overlay-backdrop" id="voiceOverlay" style="display: none;" role="dialog" aria-modal="true"
-        aria-label="Live Voice Conversation">
-        <div class="voice-overlay-container">
-            <!-- 1. Top Bar / Controls -->
-            <header class="voice-overlay-header">
-                <div class="voice-branding">
-                    <span class="voice-live-indicator">
-                        <span class="live-dot-beacon"></span>
-                        <span class="voice-brand-title">Shivi Live</span>
-                    </span>
-                    <span class="voice-status-pill" id="voiceStatusPill">
-                        <span class="voice-status-text" id="voiceStatusText">Connecting...</span>
-                    </span>
-                </div>
-
-                <div class="voice-header-actions">
-                    <!-- Language Selection Dropdown -->
-                    <div class="voice-lang-picker">
-                        <i data-lucide="languages" class="voice-control-icon"></i>
-                        <select id="voiceLanguageSelect" class="voice-lang-select" aria-label="Speech Language">
-                            <option value="English" selected>English (India)</option>
-                            <option value="Hinglish">Hinglish</option>
-                            <option value="Hindi">Hindi (हिन्दी)</option>
-                            <option value="Marathi">Marathi (मराठी)</option>
-                            <option value="Bengali">Bengali (বাংলা)</option>
-                            <option value="Tamil">Tamil (தமிழ்)</option>
-                        </select>
-                    </div>
-
-                    <!-- Voice Speaker Dropdown -->
-                    <div class="voice-speaker-picker">
-                        <i data-lucide="volume-2" class="voice-control-icon"></i>
-                        <select id="voiceSpeakerSelect" class="voice-speaker-select" aria-label="Synthesized Voice">
-                            <!-- Populated dynamically from voiceService.js getAvailableVoices -->
-                        </select>
-                    </div>
-
-                    <!-- Close / Exit Overlay Button -->
-                    <button type="button" class="voice-icon-btn voice-close-btn" id="voiceCloseBtn"
-                        title="Exit Live Voice Mode (Esc)">
-                        <i data-lucide="x"></i>
-                    </button>
-                </div>
-            </header>
-
-            <!-- 2. Interactive Voice Stage / Visualizer Core -->
-            <main class="voice-overlay-stage">
-                <!-- Hint / Status Subtitle -->
-                <div class="voice-stage-hint" id="voiceStageHint">
-                    Tap anywhere or speak naturally. Shivi listens hands-free.
-                </div>
-
-                <!-- Glowing Morphing Multi-Ring Visualizer Orb -->
-                <div class="voice-orb-wrapper" id="voiceOrbWrapper">
-                    <div class="voice-orb-container state-idle" id="voiceOrbContainer"
-                        title="Click to barge-in or interrupt" tabindex="0" role="button"
-                        aria-label="Voice Visualizer Orb">
-                        <div class="orb-ring ring-outer"></div>
-                        <div class="orb-ring ring-middle"></div>
-                        <div class="orb-ring ring-inner"></div>
-                        <div class="voice-orb-core">
-                            <div class="orb-particles"></div>
-                            <div class="orb-shimmer"></div>
-                            <i data-lucide="mic" class="orb-center-icon" id="orbCenterIcon"></i>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Real-time Equalizer Waveform Bars -->
-                <div class="voice-waveform-container" id="voiceWaveformContainer">
-                    <div class="voice-waveform-bar bar-1"></div>
-                    <div class="voice-waveform-bar bar-2"></div>
-                    <div class="voice-waveform-bar bar-3"></div>
-                    <div class="voice-waveform-bar bar-4"></div>
-                    <div class="voice-waveform-bar bar-5"></div>
-                    <div class="voice-waveform-bar bar-6"></div>
-                    <div class="voice-waveform-bar bar-7"></div>
-                    <div class="voice-waveform-bar bar-8"></div>
-                    <div class="voice-waveform-bar bar-9"></div>
-                </div>
-
-                <!-- Live Floating Subtitle & Transcript Card -->
-                <div class="voice-transcript-card" id="voiceTranscriptCard">
-                    <div class="voice-speaker-badge" id="voiceSpeakerBadge">
-                        <span class="speaker-icon-wrapper" id="speakerIconWrapper">
-                            <i data-lucide="user" id="speakerIcon"></i>
-                        </span>
-                        <span class="speaker-name" id="speakerName">Listening...</span>
-                    </div>
-                    <div class="voice-transcript-content" id="voiceTranscriptContent">
-                        <p class="voice-transcript-text" id="voiceTranscriptText">
-                            Say something like: "Hello Shivi, how are you today?"
-                        </p>
-                    </div>
-                </div>
-            </main>
-
-            <!-- 3. Bottom Action Dock -->
-            <footer class="voice-overlay-dock">
-                <!-- Mute / Unmute Mic -->
-                <button type="button" class="voice-dock-btn" id="voiceMuteMicBtn" title="Mute Microphone">
-                    <i data-lucide="mic" id="voiceMuteIcon"></i>
-                    <span class="dock-btn-label" id="voiceMuteLabel">Mic On</span>
-                </button>
-
-                <!-- Manual Done Speaking / Send Now -->
-                <button type="button" class="voice-dock-btn voice-dock-send" id="voiceDoneSpeakingBtn"
-                    title="Done Speaking (Send Immediately)">
-                    <i data-lucide="send"></i>
-                    <span class="dock-btn-label">Done</span>
-                </button>
-
-                <!-- Barge-in / Interrupt Bot Speech -->
-                <button type="button" class="voice-dock-btn voice-dock-interrupt" id="voiceInterruptBtn"
-                    title="Interrupt Shivi (Barge-in)">
-                    <i data-lucide="square"></i>
-                    <span class="dock-btn-label">Interrupt</span>
-                </button>
-
-                <!-- Pause / Resume Hands-Free Loop -->
-                <button type="button" class="voice-dock-btn" id="voicePauseResumeBtn"
-                    title="Pause or Resume Conversation">
-                    <i data-lucide="pause" id="voicePauseResumeIcon"></i>
-                    <span class="dock-btn-label" id="voicePauseResumeLabel">Pause</span>
-                </button>
-
-                <!-- End Session -->
-                <button type="button" class="voice-dock-btn voice-dock-end" id="voiceEndSessionBtn"
-                    title="End Live Voice Session">
-                    <i data-lucide="phone-off"></i>
-                    <span class="dock-btn-label">End</span>
-                </button>
-            </footer>
-        </div>
-    </div>
-
     <!-- Toast Notification Container -->
     <div class="toast-container" id="toastContainer"></div>
 
@@ -2884,9 +2593,6 @@
     <!-- Google API & GIS for Google Drive Picker -->
     <script async defer src="https://apis.google.com/js/api.js"></script>
     <script async defer src="https://accounts.google.com/gsi/client"></script>
-
-    <!-- Real-Time Two-Way Voice Engine -->
-    <script src="voiceService.js"></script>
 
     <!-- Shivi AI Computer Vision & Image Generation Engine -->
     <script src="imageService.js"></script>
