@@ -2107,7 +2107,7 @@ const server = http.createServer(async (req, res) => {
     // ----------------------------------------------------
     // API: AUTHENTICATION (SIGNUP / LOGIN / ME / LOGOUT)
     // ----------------------------------------------------
-    if (req.method === 'POST' && pathname === '/api/auth/signup') {
+    if (req.method === 'POST' && (pathname === '/api/auth/signup' || pathname === '/api/register' || pathname === '/api/auth/register')) {
         let body = {};
         try {
             body = await parseJsonBody(req);
@@ -2163,7 +2163,7 @@ const server = http.createServer(async (req, res) => {
         }
     }
 
-    if (req.method === 'POST' && pathname === '/api/auth/login') {
+    if (req.method === 'POST' && (pathname === '/api/auth/login' || pathname === '/api/login')) {
         let body = {};
         try {
             body = await parseJsonBody(req);
@@ -2221,8 +2221,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && pathname === '/api/auth/oauth-login') {
+        let body = {};
         try {
-            const body = await parseJsonBody(req);
+            body = await parseJsonBody(req);
             const name = (body.name || '').trim() || 'Explorer';
             const email = (body.email || '').trim().toLowerCase() || `${name.toLowerCase().replace(/[^a-z0-9]/g, '')}@oauth.shiviai.com`;
             const provider = (body.provider || 'google').toLowerCase();

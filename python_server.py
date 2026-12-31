@@ -168,7 +168,11 @@ def load_users_py() -> List[Dict[str, Any]]:
         return default_users
     try:
         with open(read_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        if not isinstance(data, list):
+            logger.warning("[Auth Load Warning]: users.json was not a JSON array; resetting cleanly.")
+            return []
+        return [u for u in data if isinstance(u, dict)]
     except Exception as e:
         logger.warning(f"[Auth Load Warning]: {e}")
         return []
@@ -182,13 +186,42 @@ def save_users_py(users: List[Dict[str, Any]]) -> bool:
         logger.warning(f"[Auth Save Error]: {e}")
         return False
 
+def _normalize_user_doc_py(user: Dict[str, Any], oid: Any = None, fallback_email: str = "") -> Dict[str, Any]:
+    """Ensures user dicts from users.json or MongoDB always have valid string fields without KeyError."""
+    raw = dict(user or {})
+    oid_val = raw.pop("_id", oid)
+    email_val = str(raw.get("email") or fallback_email or "").strip().lower()
+    name_val = str(raw.get("name") or (email_val.split("@")[0] if "@" in email_val else "Explorer")).strip() or "Explorer"
+    uid_val = str(raw.get("id") or oid_val or f"usr_{int(time.time())}_{secrets.token_hex(4)}")
+    raw_created = raw.get("createdAt")
+    if isinstance(raw_created, datetime):
+        created_val = raw_created.isoformat()
+    elif raw_created is not None:
+        created_val = str(raw_created)
+    else:
+        created_val = datetime.now(timezone.utc).isoformat()
+    avatar_val = str(raw.get("avatar") or "").strip() or (name_val[:2].upper() if name_val else "U")
+    raw.update({
+        "id": uid_val,
+        "name": name_val,
+        "email": email_val,
+        "provider": str(raw.get("provider") or "email"),
+        "avatar": avatar_val,
+        "themePreference": str(raw.get("themePreference") or (raw.get("settings") or {}).get("theme") or "cyberpunk"),
+        "voiceEnabled": bool(raw.get("voiceEnabled", True)),
+        "plan": str(raw.get("plan") or "free"),
+        "createdAt": created_val,
+    })
+    return raw
+
 def create_auth_token_py(user: Dict[str, Any], expires_in_days: int = 7) -> str:
+    norm = _normalize_user_doc_py(user)
     header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()).decode().rstrip("=")
     exp = int(time.time() * 1000) + (expires_in_days * 86400000)
     payload = base64.urlsafe_b64encode(json.dumps({
-        "sub": user["id"],
-        "email": user["email"],
-        "name": user["name"],
+        "sub": norm["id"],
+        "email": norm["email"],
+        "name": norm["name"],
         "exp": exp
     }).encode()).decode().rstrip("=")
     signature = hmac.new(AUTH_SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
@@ -221,28 +254,41 @@ def verify_auth_token_py(token: str) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 mongo_client: Any = None
 db: Any = None
+_mongo_retry_after: float = 0.0
 
 MONGO_URI = os.getenv("MONGODB_URI") or os.getenv("MONGO_URI", "")
 
 def get_mongo_db():
-    """Lazily connects to MongoDB using PyMongo with short timeout and connect=False."""
-    global mongo_client, db
+    """Lazily connects to MongoDB using PyMongo with short timeout and fast-fail cooldown."""
+    global mongo_client, db, _mongo_retry_after
     if db is not None:
         return db
-    if not MONGO_URI:
+    uri = (os.getenv("MONGODB_URI") or os.getenv("MONGO_URI") or MONGO_URI or "").strip()
+    if not uri:
+        return None
+    if time.time() < _mongo_retry_after:
         return None
     try:
         # pyrefly: ignore [missing-import]
         # type: ignore
         from pymongo import MongoClient
-        mongo_client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=4000, connect=False)
-        db = mongo_client.get_default_database()
+        from pymongo.errors import ConfigurationError
+        client = MongoClient(uri, serverSelectionTimeoutMS=2000, connectTimeoutMS=2000, socketTimeoutMS=4000)
+        client.admin.command("ping")
+        try:
+            selected_db = client.get_default_database()
+        except ConfigurationError:
+            selected_db = client["shiviai_db"]
+        mongo_client = client
+        db = selected_db
+        _mongo_retry_after = 0.0
         logger.info("[MongoDB] Connected successfully to MongoDB via pymongo.")
         return db
     except Exception as e:
-        logger.warning(f"[MongoDB] Connection failed or timed out (lazy fallback active): {e}")
+        logger.warning(f"[MongoDB] Connection unavailable (using local fallback for 30s): {e}")
         mongo_client = None
         db = None
+        _mongo_retry_after = time.time() + 30.0
         return None
 
 # Backward compatibility aliases
@@ -3069,10 +3115,12 @@ async def generate_presentation(req: PresentationRequest):
 # API: Authentication (Signup, Login, Me, Logout)
 # ---------------------------------------------------------------------------
 @app.post("/api/auth/signup")
+@app.post("/api/register")
+@app.post("/api/auth/register")
 async def auth_signup(req: SignupRequest):
-    name = req.name.strip()
-    email = req.email.strip().lower()
-    password = req.password.strip()
+    name = (req.name or "").strip()
+    email = (req.email or "").strip().lower()
+    password = (req.password or "").strip()
 
     if len(name) < 2:
         raise HTTPException(status_code=400, detail="Full name must be at least 2 characters.")
@@ -3084,13 +3132,24 @@ async def auth_signup(req: SignupRequest):
         raise HTTPException(status_code=400, detail=pass_eval["hint"])
 
     users = load_users_py()
-    if any(u.get("email", "").lower() == email for u in users):
+    existing_local = next((u for u in users if str(u.get("email", "")).lower() == email), None)
+    if existing_local:
         raise HTTPException(status_code=409, detail="An account with this Gmail already exists. Please sign in.")
+
+    mongo_db = get_mongo_db()
+    if mongo_db is not None:
+        try:
+            if mongo_db.users.find_one({"email": email}, {"_id": 1}):
+                raise HTTPException(status_code=409, detail="An account with this Gmail already exists. Please sign in.")
+        except HTTPException:
+            raise
+        except Exception as me:
+            logger.warning(f"[MongoDB Signup Lookup Warning]: {me}")
 
     salt = secrets.token_hex(16)
     p_hash = hash_password_py(password, salt)
     initials = "".join([part[0] for part in name.split() if part])[:2].upper() or "U"
-    new_user = {
+    new_user = _normalize_user_doc_py({
         "id": f"usr_{int(time.time())}_{secrets.token_hex(4)}",
         "name": name,
         "email": email,
@@ -3102,15 +3161,14 @@ async def auth_signup(req: SignupRequest):
         "themePreference": "cyberpunk",
         "voiceEnabled": True,
         "plan": "free"
-    }
+    })
 
     users.append(new_user)
     save_users_py(users)
 
-    mongo_db = get_mongo_db()
     if mongo_db is not None:
         try:
-            mongo_db.users.update_one({"email": email}, {"$setOnInsert": new_user}, upsert=True)
+            mongo_db.users.update_one({"email": email}, {"$setOnInsert": dict(new_user)}, upsert=True)
         except Exception as me:
             logger.warning(f"[MongoDB Signup Warning]: {me}")
 
@@ -3133,9 +3191,10 @@ async def auth_signup(req: SignupRequest):
     }
 
 @app.post("/api/auth/login")
+@app.post("/api/login")
 async def auth_login(req: LoginRequest):
-    email = req.email.strip().lower()
-    password = req.password.strip()
+    email = (req.email or "").strip().lower()
+    password = (req.password or "").strip()
 
     is_valid_gmail, gmail_msg = validate_gmail_address(email)
     if not is_valid_gmail:
@@ -3145,26 +3204,28 @@ async def auth_login(req: LoginRequest):
         raise HTTPException(status_code=400, detail=pass_eval["hint"])
 
     users = load_users_py()
-    user = next((u for u in users if u.get("email", "").lower() == email), None)
+    user = next((u for u in users if str(u.get("email", "")).lower() == email), None)
 
     mongo_db = get_mongo_db()
     if not user and mongo_db is not None:
         try:
             db_user = mongo_db.users.find_one({"email": email})
             if db_user:
-                db_user.pop("_id", None)
-                user = db_user
+                raw_oid = db_user.pop("_id", None)
+                user = _normalize_user_doc_py(db_user, oid=raw_oid, fallback_email=email)
         except Exception as me:
             logger.warning(f"[MongoDB Login Lookup Warning]: {me}")
 
-    if user and user.get("passwordHash"):
-        computed_hash = hash_password_py(password, user.get("salt", ""))
-        if computed_hash != user.get("passwordHash", ""):
-            raise HTTPException(status_code=401, detail="Invalid Gmail or password.")
-    elif not user:
+    if user:
+        user = _normalize_user_doc_py(user, fallback_email=email)
+        if user.get("passwordHash"):
+            computed_hash = hash_password_py(password, str(user.get("salt") or ""))
+            if computed_hash != user.get("passwordHash", ""):
+                raise HTTPException(status_code=401, detail="Invalid Gmail or password.")
+    else:
         salt = secrets.token_hex(16)
         display_name = "Demo Explorer" if email == "demo.shiviai@gmail.com" else email.split("@")[0]
-        user = {
+        user = _normalize_user_doc_py({
             "id": f"usr_{int(time.time())}_{secrets.token_hex(4)}",
             "name": display_name,
             "email": email,
@@ -3176,12 +3237,12 @@ async def auth_login(req: LoginRequest):
             "themePreference": "cyberpunk",
             "voiceEnabled": True,
             "plan": "pro" if email == "demo.shiviai@gmail.com" else "free"
-        }
+        })
         users.append(user)
         save_users_py(users)
         if mongo_db is not None:
             try:
-                mongo_db.users.update_one({"email": email}, {"$setOnInsert": user}, upsert=True)
+                mongo_db.users.update_one({"email": email}, {"$setOnInsert": dict(user)}, upsert=True)
             except Exception as me:
                 logger.warning(f"[MongoDB Login Upsert Warning]: {me}")
 
@@ -3195,12 +3256,12 @@ async def auth_login(req: LoginRequest):
             "id": user["id"],
             "name": user["name"],
             "email": user["email"],
-            "provider": user.get("provider", "email"),
-            "avatar": user.get("avatar") or user["name"][:2].upper(),
-            "themePreference": user.get("themePreference", "cyberpunk"),
-            "voiceEnabled": user.get("voiceEnabled", True),
-            "plan": user.get("plan", "free"),
-            "createdAt": user.get("createdAt")
+            "provider": user["provider"],
+            "avatar": user["avatar"],
+            "themePreference": user["themePreference"],
+            "voiceEnabled": user["voiceEnabled"],
+            "plan": user["plan"],
+            "createdAt": user["createdAt"]
         },
         "message": f"Welcome back, {user['name']}!"
     }
@@ -3333,21 +3394,90 @@ async def sync_user_profile(req: SyncUserRequest, request: Request):
         save_users_py(users)
 
     token = header_token if verified else create_auth_token_py(user, 30)
+    norm_user = _normalize_user_doc_py(user, fallback_email=email)
     return {
         "success": True,
         "token": token,
         "user": {
-            "id": user["id"],
-            "name": user["name"],
-            "email": user["email"],
-            "provider": user.get("provider", req.provider or "email"),
-            "avatar": user.get("avatar") or avatar,
-            "themePreference": user.get("themePreference", theme_pref),
-            "voiceEnabled": user.get("voiceEnabled", voice_pref),
-            "plan": user.get("plan", "free"),
-            "createdAt": user.get("createdAt")
+            "id": norm_user["id"],
+            "name": norm_user["name"],
+            "email": norm_user["email"],
+            "provider": norm_user.get("provider", req.provider or "email"),
+            "avatar": norm_user.get("avatar") or avatar,
+            "themePreference": norm_user.get("themePreference", theme_pref),
+            "voiceEnabled": norm_user.get("voiceEnabled", voice_pref),
+            "plan": norm_user.get("plan", "free"),
+            "createdAt": norm_user.get("createdAt")
         }
     }
+
+@app.get("/api/db/status")
+async def get_db_status_py():
+    database = get_mongo_db()
+    if database is None:
+        return {
+            "success": True,
+            "isConnected": False,
+            "mode": "local_fallback",
+            "stats": {"users": len(load_users_py()), "sessions": 0, "decks": 0}
+        }
+    try:
+        u_count = database.users.count_documents({})
+        s_count = database["conversations"].count_documents({})
+        return {
+            "success": True,
+            "isConnected": True,
+            "mode": "mongodb",
+            "name": getattr(database, "name", "shiviai_db"),
+            "stats": {"users": u_count, "sessions": s_count, "decks": 0}
+        }
+    except Exception as e:
+        logger.warning(f"[MongoDB Status Warning]: {e}")
+        return {"success": True, "isConnected": False, "mode": "local_fallback", "stats": {"users": 0, "sessions": 0, "decks": 0}}
+
+@app.get("/api/user/settings")
+@app.post("/api/user/settings")
+@app.patch("/api/users/preferences")
+@app.post("/api/users/preferences")
+@app.patch("/api/user/preferences")
+@app.post("/api/user/preferences")
+async def user_settings_and_prefs_py(request: Request):
+    clean_email = _extract_email_from_request(request)
+    body: Dict[str, Any] = {}
+    if request.method in ("POST", "PATCH"):
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                body = {}
+        except Exception:
+            body = {}
+    if not clean_email:
+        clean_email = str(body.get("email") or "").strip().lower()
+
+    database = get_mongo_db()
+    if request.method == "GET":
+        if database is not None and clean_email:
+            try:
+                doc = database.users.find_one({"email": clean_email}, {"settings": 1, "themePreference": 1})
+                if doc:
+                    settings = dict(doc.get("settings") or {})
+                    if doc.get("themePreference") and "themePreference" not in settings:
+                        settings["themePreference"] = doc["themePreference"]
+                    return {"success": True, "settings": settings, "mode": "mongodb"}
+            except Exception as e:
+                logger.warning(f"[User Settings GET Warning]: {e}")
+        return {"success": True, "settings": {}, "mode": "local_fallback"}
+
+    updates = {k: v for k, v in body.items() if k not in ("email", "userId", "_id") and v is not None}
+    if database is not None and clean_email and updates:
+        try:
+            set_doc: Dict[str, Any] = {f"settings.{k}": v for k, v in updates.items()}
+            if "theme" in updates or "themePreference" in updates:
+                set_doc["themePreference"] = str(updates.get("themePreference") or updates.get("theme") or "cyberpunk")
+            database.users.update_one({"email": clean_email}, {"$set": set_doc})
+        except Exception as e:
+            logger.warning(f"[User Settings POST Warning]: {e}")
+    return {"success": True, "settings": updates}
 
 # ---------------------------------------------------------------------------
 # API: Knowledge Retrieval (RAG)

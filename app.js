@@ -841,10 +841,6 @@
         passStrengthFill: document.getElementById('passStrengthFill'),
         passStrengthText: document.getElementById('passStrengthText'),
         passStrengthHint: document.getElementById('passStrengthHint'),
-        passBar1: document.getElementById('passBar1'),
-        passBar2: document.getElementById('passBar2'),
-        passBar3: document.getElementById('passBar3'),
-        passBar4: document.getElementById('passBar4'),
         btnAuthSignupSubmit: document.getElementById('btnAuthSignupSubmit'),
         forgotEmail: document.getElementById('forgotEmail'),
         btnAuthForgotSubmit: document.getElementById('btnAuthForgotSubmit'),
@@ -860,7 +856,7 @@
         popoverUserEmail: document.getElementById('popoverUserEmail'),
         popoverUserTier: document.getElementById('popoverUserTier'),
         popoverItemSettings: document.getElementById('popoverItemSettings'),
-        popoverItemBrain: document.getElementById('popoverItemBrain'),
+        popoverItemBrain: document.getElementById('openBrainBtnHeader') || document.getElementById('popoverItemBrain'),
         popoverItemLogout: document.getElementById('popoverItemLogout'),
         sidebarLogoutBtn: document.getElementById('sidebarLogoutBtn'),
         settingsLogoutBtn: document.getElementById('settingsLogoutBtn'),
@@ -978,11 +974,13 @@
                 const raw = localStorage.getItem(SESSION_STORAGE_KEY);
                 if (!raw) return null;
                 const parsed = JSON.parse(raw);
-                if (!parsed || !parsed.user || !parsed.token) {
+                const validUser = parsed && typeof parsed === 'object' && parsed.user && typeof parsed.user === 'object' && (parsed.user.email || parsed.user.id || parsed.user.name);
+                const validToken = parsed && typeof parsed.token === 'string' && parsed.token.trim().length > 0;
+                if (!validUser || !validToken) {
                     localStorage.removeItem(SESSION_STORAGE_KEY);
                     return null;
                 }
-                if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
+                if (parsed.expiresAt && Date.now() > Number(parsed.expiresAt)) {
                     localStorage.removeItem(SESSION_STORAGE_KEY);
                     return null;
                 }
@@ -1183,6 +1181,53 @@
             }
         },
 
+        async parseAuthResponse(res, endpoint) {
+            let rawText = '';
+            try {
+                rawText = await res.text();
+            } catch (readErr) {
+                throw new Error(`HTTP ${res.status || 0}: Unable to read response from ${endpoint}.`);
+            }
+            let data = null;
+            try {
+                data = rawText ? JSON.parse(rawText) : null;
+            } catch (_) {
+                data = null;
+            }
+
+            if (!res.ok) {
+                const backendMsg = (data && (data.detail || data.error || data.message)) || '';
+                if (backendMsg) {
+                    throw new Error(`${backendMsg} (HTTP ${res.status})`);
+                }
+                if (res.status === 404) {
+                    throw new Error(`404 Route not found: ${endpoint} is unreachable.`);
+                }
+                if (res.status === 401) {
+                    throw new Error('401 Unauthorized: Wrong password or invalid Gmail.');
+                }
+                if (res.status >= 500) {
+                    throw new Error(`${res.status} Server error while calling ${endpoint}.`);
+                }
+                throw new Error(`HTTP ${res.status} error from ${endpoint}.`);
+            }
+
+            if (!data || typeof data !== 'object' || data.success === false || !data.user || !data.token) {
+                const msg = (data && (data.detail || data.error || data.message)) || '';
+                throw new Error(msg || `Invalid server response from ${endpoint} (HTTP ${res.status}): expected JSON auth payload.`);
+            }
+            return data;
+        },
+
+        formatAuthError(err, fallback = 'Authentication request failed.') {
+            if (!err) return fallback;
+            const msg = String(err.message || '').trim();
+            if (/failed to fetch|networkerror|load failed|network request failed|err_connection|err_internet|net::/i.test(msg)) {
+                return `Network error: unable to reach authentication server (${msg}).`;
+            }
+            return msg || fallback;
+        },
+
         async login(email, password, rememberMe = true) {
             if (elements.btnAuthLoginSubmit) elements.btnAuthLoginSubmit.classList.add('loading');
             this.hideAlert();
@@ -1212,12 +1257,7 @@
                     body: JSON.stringify({ email: cleanEmail, password: cleanPassword, rememberMe: Boolean(rememberMe) })
                 });
 
-                const responseData = await res.json().catch(() => ({}));
-                if (!res.ok) {
-                    const errMsg = responseData.detail || responseData.error || `Sign in failed (${res.status})`;
-                    throw new Error(errMsg);
-                }
-
+                const responseData = await this.parseAuthResponse(res, '/api/auth/login');
                 const u = responseData.user || {};
                 const userObj = {
                     id: u.id || u._id || ('usr_' + Date.now()),
@@ -1228,7 +1268,7 @@
                     themePreference: u.themePreference || (u.settings && u.settings.theme) || 'cyberpunk'
                 };
 
-                const token = responseData.token || ('tok_' + Date.now());
+                const token = responseData.token;
 
                 state.auth.token = token;
                 state.auth.user = userObj;
@@ -1248,8 +1288,9 @@
                 playSound('success');
 
             } catch (err) {
-                console.warn('[Login Error]:', err.message);
-                this.showAlert(err.message || 'Sign in failed. Please check your Gmail and password.', 'error');
+                const exactMsg = this.formatAuthError(err, 'Sign in failed.');
+                console.error('[Login Error]:', exactMsg, err);
+                this.showAlert(exactMsg, 'error');
                 playSound('alert');
             } finally {
                 if (elements.btnAuthLoginSubmit) elements.btnAuthLoginSubmit.classList.remove('loading');
@@ -1280,15 +1321,7 @@
                     body: JSON.stringify({ name, email: cleanEmail, password })
                 });
 
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    throw new Error(err.detail || err.error || `Signup failed (${res.status})`);
-                }
-
-                const responseData = await res.json();
-                if (!responseData || !responseData.token) {
-                    throw new Error('Signup failed to return session token');
-                }
+                const responseData = await this.parseAuthResponse(res, '/api/auth/signup');
 
                 let syncedUser = responseData.user;
                 try {
@@ -1333,7 +1366,9 @@
                 playSound('success');
 
             } catch (err) {
-                this.showAlert(err.message || 'Account creation failed.', 'error');
+                const exactMsg = this.formatAuthError(err, 'Account creation failed.');
+                console.error('[Signup Error]:', exactMsg, err);
+                this.showAlert(exactMsg, 'error');
                 playSound('alert');
             } finally {
                 if (elements.btnAuthSignupSubmit) elements.btnAuthSignupSubmit.classList.remove('loading');
@@ -1348,11 +1383,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(profile)
                 });
-                if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    throw new Error(err.detail || err.error || 'OAuth authentication failed');
-                }
-                const responseData = await res.json();
+                const responseData = await this.parseAuthResponse(res, '/api/auth/oauth-login');
 
                 // Call POST /api/users/sync
                 let syncedUser = responseData.user;
@@ -1901,6 +1932,7 @@
     // TOAST NOTIFICATIONS
     // ==========================================
     function showToast(message, icon = 'info') {
+        if (!elements.toastContainer) return;
         const toast = document.createElement('div');
         toast.className = 'toast';
         toast.innerHTML = `<i data-lucide="${icon}"></i><span>${message}</span>`;
@@ -3004,6 +3036,7 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
     // UI RENDERING FUNCTIONS
     // ==========================================
     function renderHistoryList() {
+        if (!elements.historyList) return;
         elements.historyList.innerHTML = '';
         if (!state.sessions.length) {
             elements.historyList.innerHTML = `<div class="history-empty">No recent activity yet. Start a new conversation!</div>`;
@@ -3055,23 +3088,29 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
                     </button>
                 `;
 
-                item.querySelector('.history-item-left').addEventListener('click', async () => {
-                    if (state.currentSessionId !== session.id) {
-                        playSound('click');
-                        state.currentSessionId = session.id;
-                        setActiveChatId(session.id);
-                        // Fetch full conversation thread directly from MongoDB: GET /api/chats/detail/:id
-                        await fetchConversationThreadFromMongo(session.id);
-                        renderHistoryList();
-                        renderCurrentChat();
-                        closeSidebarOnMobile();
-                    }
-                });
+                const leftEl = item.querySelector('.history-item-left');
+                if (leftEl) {
+                    leftEl.addEventListener('click', async () => {
+                        if (state.currentSessionId !== session.id) {
+                            playSound('click');
+                            state.currentSessionId = session.id;
+                            setActiveChatId(session.id);
+                            // Fetch full conversation thread directly from MongoDB: GET /api/chats/detail/:id
+                            await fetchConversationThreadFromMongo(session.id);
+                            renderHistoryList();
+                            renderCurrentChat();
+                            closeSidebarOnMobile();
+                        }
+                    });
+                }
 
-                item.querySelector('.history-item-delete').addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    deleteSession(session.id);
-                });
+                const delEl = item.querySelector('.history-item-delete');
+                if (delEl) {
+                    delEl.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        deleteSession(session.id);
+                    });
+                }
 
                 elements.historyList.appendChild(item);
             });
@@ -3114,16 +3153,17 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
 
     function renderCurrentChat() {
         const session = getCurrentSession();
+        if (!elements.messagesList) return;
         elements.messagesList.innerHTML = '';
 
         if (!session || !session.messages.length) {
-            elements.welcomeHero.style.display = 'flex';
-            elements.suggestionsBar.style.display = 'flex';
+            if (elements.welcomeHero) elements.welcomeHero.style.display = 'flex';
+            if (elements.suggestionsBar) elements.suggestionsBar.style.display = 'flex';
             return;
         }
 
-        elements.welcomeHero.style.display = 'none';
-        elements.suggestionsBar.style.display = 'flex';
+        if (elements.welcomeHero) elements.welcomeHero.style.display = 'none';
+        if (elements.suggestionsBar) elements.suggestionsBar.style.display = 'flex';
 
         session.messages.forEach((msg, idx) => {
             appendMessageToDOM(msg, idx);
@@ -7396,8 +7436,12 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
     }
 
     function updateSfxIcon() {
-        elements.sfxToggleBtn.classList.toggle('active', state.sfxEnabled);
-        elements.sfxIcon.setAttribute('data-lucide', state.sfxEnabled ? 'bell' : 'bell-off');
+        if (elements.sfxToggleBtn) {
+            elements.sfxToggleBtn.classList.toggle('active', state.sfxEnabled);
+        }
+        if (elements.sfxIcon) {
+            elements.sfxIcon.setAttribute('data-lucide', state.sfxEnabled ? 'bell' : 'bell-off');
+        }
         if (window.lucide) lucide.createIcons();
     }
 
@@ -7613,17 +7657,6 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
                 }
             });
         });
-
-        // Close Auth Modal Button (Guarded: Cannot bypass when unauthenticated)
-        if (elements.closeAuthModalBtn) {
-            elements.closeAuthModalBtn.addEventListener('click', () => {
-                if (state.auth && state.auth.isAuthenticated) {
-                    if (elements.authModalOverlay) elements.authModalOverlay.classList.remove('active');
-                } else {
-                    Auth.showAlert('Please sign in or create an account to access ShiviAI.', 'info');
-                }
-            });
-        }
 
         // Clear History Button
         if (elements.clearAllChatsBtn) {
@@ -8941,6 +8974,15 @@ ${knowledgeContext ? `\n[BACKGROUND CONTEXT - SILENT REFERENCE]:\n${knowledgeCon
                 Auth.handleDirectLogin(name, email);
             });
         }
+        [elements.directNameInput, elements.directEmailInput].forEach((inputEl) => {
+            if (!inputEl) return;
+            inputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (elements.btnDirectEnter) elements.btnDirectEnter.click();
+                }
+            });
+        });
         if (elements.authDirectForm) {
             elements.authDirectForm.addEventListener('submit', (e) => {
                 e.preventDefault();
